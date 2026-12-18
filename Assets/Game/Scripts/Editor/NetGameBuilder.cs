@@ -193,7 +193,7 @@ namespace MouseGame.EditorTools
             var nm = go.AddComponent<NetworkManager>();
             var utp = go.AddComponent<UnityTransport>();
             nm.NetworkConfig = new NetworkConfig { NetworkTransport = utp, ConnectionApproval = true, EnableSceneManagement = true, TickRate = 30 };
-            go.AddComponent<LanDiscovery>();
+            go.AddComponent<OnlineLobby>();
             var cm = go.AddComponent<ConnectionManager>();
             var so = new SerializedObject(cm);
             so.FindProperty("sessionPrefab").objectReferenceValue = session;

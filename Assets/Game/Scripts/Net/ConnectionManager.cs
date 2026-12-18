@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -54,7 +55,7 @@ namespace MouseGame.Net
             nm.ConnectionApprovalCallback = Approve;
             nm.OnClientDisconnectCallback += OnClientDisconnect;
             nm.OnServerStarted += OnServerStarted;
-            if (GetComponent<LanDiscovery>() == null) gameObject.AddComponent<LanDiscovery>();
+            if (GetComponent<OnlineLobby>() == null) gameObject.AddComponent<OnlineLobby>();
             AutoTestClient.InstallIfRequested(gameObject);
         }
 
@@ -71,25 +72,46 @@ namespace MouseGame.Net
 
         UnityTransport Transport => nm.GetComponent<UnityTransport>();
 
-        public bool Host()
+        public static string DisplayLobbyName => string.IsNullOrWhiteSpace(LobbyName) ? PlayerName + "'s game" : LobbyName;
+
+        public string LastError { get; private set; }
+        public async Task<bool> Host()
         {
-            Transport.SetConnectionData("0.0.0.0", GameConfig.GamePort, "0.0.0.0");
+            LastError = null;
+            if (nm.IsListening) return false;
             nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(PlayerName);
+            var online = OnlineLobby.Instance;
+            if (!await online.Host(DisplayLobbyName))
+            {
+                LastError = online.LastError;
+                ConnectFailed?.Invoke("online_failed");
+                return false;
+            }
             if (!nm.StartHost())
             {
+                online.CloseHostedLobby();
+                LastError = "conn_failed";
                 ConnectFailed?.Invoke("conn_failed");
                 return false;
             }
             return true;
         }
 
-        public bool Join(string address, ushort port = GameConfig.GamePort)
+        public async Task<bool> Join(string roomCode)
         {
-            if (string.IsNullOrWhiteSpace(address)) address = "127.0.0.1";
-            Transport.SetConnectionData(address.Trim(), port);
+            LastError = null;
+            if (nm.IsListening) return false;
             nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(PlayerName);
+            var online = OnlineLobby.Instance;
+            if (!await online.Join(roomCode))
+            {
+                LastError = online.LastError;
+                ConnectFailed?.Invoke(LastError);
+                return false;
+            }
             if (!nm.StartClient())
             {
+                LastError = "conn_failed";
                 ConnectFailed?.Invoke("conn_failed");
                 return false;
             }
@@ -99,7 +121,7 @@ namespace MouseGame.Net
         public void Leave(string reasonKey = null)
         {
             PendingMenuMessage = SceneManager.GetActiveScene().name == GameConfig.MenuScene ? null : reasonKey;
-            LanDiscovery.Instance?.StopHosting();
+            OnlineLobby.Instance?.CloseHostedLobby();
             if (nm.IsListening) nm.Shutdown();
             if (SceneManager.GetActiveScene().name != GameConfig.MenuScene)
                 SceneManager.LoadScene(GameConfig.MenuScene);
@@ -109,9 +131,8 @@ namespace MouseGame.Net
         {
             var session = Instantiate(sessionPrefab);
             session.GetComponent<NetworkObject>().Spawn(false);
-            string lobby = string.IsNullOrWhiteSpace(LobbyName) ? PlayerName + "'s game" : LobbyName;
-            session.GetComponent<SessionManager>().InitHost(lobby);
-            LanDiscovery.Instance?.StartHosting(lobby);
+            string code = OnlineLobby.Instance != null ? OnlineLobby.Instance.RoomCode : "";
+            session.GetComponent<SessionManager>().InitHost(DisplayLobbyName, code);
             nm.SceneManager.LoadScene(GameConfig.LobbyScene, LoadSceneMode.Single);
         }
 

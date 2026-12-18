@@ -35,6 +35,12 @@ namespace MouseGame.Net
             try { File.AppendAllText(logPath, System.DateTime.Now.ToString("HH:mm:ss") + " " + s + "\n"); } catch { }
         }
 
+        async void JoinBot()
+        {
+            bool ok = await ConnectionManager.Instance.Join(ip);
+            Log("joining " + ip + " ok=" + ok + " err=" + ConnectionManager.Instance.LastError);
+        }
+
         void Update()
         {
             var nm = NetworkManager.Singleton;
@@ -45,7 +51,7 @@ namespace MouseGame.Net
             {
                 joined = true;
                 ConnectionManager.PlayerName = "Bot";
-                Log("joining " + ip + " ok=" + ConnectionManager.Instance.Join(ip));
+                JoinBot();
             }
 
             var s = SessionManager.Instance;

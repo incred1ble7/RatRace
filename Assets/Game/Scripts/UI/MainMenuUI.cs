@@ -11,16 +11,22 @@ namespace MouseGame.UI
 
         Page page = Page.Home;
         Canvas canvas;
-        InputField nameField, lobbyField, ipField;
+        InputField nameField, lobbyField, codeField;
         RectTransform list;
         Text status, browserTitle;
-        float connectTimeout;
+        Button joinButton;
+        GameObject createPopup;
+        string selectedKey;
+        System.Action selectedJoin;
+        float lastRowClick;
+        float connectTimeout, nextAutoRefresh;
+        bool busy;
         string pendingStatus;
         Color pendingStatusColor;
 
         void Start()
         {
-            if (LanDiscovery.Instance != null) LanDiscovery.Instance.ListChanged += RefreshList;
+            if (OnlineLobby.Instance != null) OnlineLobby.Instance.ListChanged += RefreshList;
 
             if (!string.IsNullOrEmpty(ConnectionManager.PendingMenuMessage))
             {
@@ -34,25 +40,20 @@ namespace MouseGame.UI
 
         void OnDestroy()
         {
-            if (LanDiscovery.Instance != null)
-            {
-                LanDiscovery.Instance.ListChanged -= RefreshList;
-                LanDiscovery.Instance.StopSearch();
-            }
+            if (OnlineLobby.Instance != null) OnlineLobby.Instance.ListChanged -= RefreshList;
         }
 
         void Open(Page p)
         {
             page = p;
             Rebuild();
-            if (page == Page.Multiplayer) LanDiscovery.Instance?.Search();
-            else LanDiscovery.Instance?.StopSearch();
+            if (page == Page.Multiplayer) SearchNow();
         }
 
         void Rebuild()
         {
             if (canvas != null) Destroy(canvas.gameObject);
-            list = null; status = null; browserTitle = null;
+            list = null; status = null; browserTitle = null; joinButton = null; createPopup = null;
             canvas = UIKit.CreateCanvas("MainMenuCanvas", 0);
             var root = canvas.transform;
             UIKit.Img(root, "Bg", new Color(0.16f, 0.12f, 0.10f, 1f), false).rectTransform.Anchor(0, 0, 1, 1);
@@ -100,51 +101,182 @@ namespace MouseGame.UI
             text.rectTransform.Anchor(0, 0, 1, 1, new Vector2(50, 40), new Vector2(-50, -40));
         }
 
+        sealed class Entry
+        {
+            public string Key, Name, Map, Code;
+            public int Players, Max;
+            public System.Action Join;
+        }
+
+        static readonly float[] Cols = { 0f, 0.48f, 0.72f, 0.85f, 1f };
+
         void BuildMultiplayer(Transform root)
         {
             BackButton(root);
-            var title = UIKit.Label(root, L10n.T("multiplayer"), 64, TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
+            var title = UIKit.Label(root, L10n.T("find_game"), 60, TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
             title.rectTransform.Anchor(0, 1, 1, 1, new Vector2(300, -120), new Vector2(-300, -24));
-            var sub = UIKit.Label(root, L10n.F("your_ip", LanDiscovery.LocalIPv4()), 30, TextAnchor.MiddleCenter, UIKit.DimText);
-            sub.rectTransform.Anchor(0, 1, 1, 1, new Vector2(40, -170), new Vector2(-40, -120));
 
-            var left = UIKit.PanelBox(root, "Left").rectTransform.Anchor(0.03f, 0.05f, 0.42f, 0.82f);
-            float y = -30f;
-            Caption(left, L10n.T("your_name"), ref y);
-            nameField = UIKit.Field(left, L10n.T("your_name"), ConnectionManager.PlayerName, 38, 16);
-            Place(nameField.transform, ref y, 90);
+            nameField = UIKit.Field(root, L10n.T("your_name"), ConnectionManager.PlayerName, 34, 16);
+            ((RectTransform)nameField.transform).Place(new Vector2(1, 1), new Vector2(-30, -30), new Vector2(400, 80));
             nameField.onEndEdit.AddListener(v => ConnectionManager.PlayerName = v);
+            var nameCap = UIKit.Label(root, L10n.T("your_name") + ":", 28, TextAnchor.MiddleRight, UIKit.DimText);
+            nameCap.rectTransform.Place(new Vector2(1, 1), new Vector2(-445, -30), new Vector2(220, 80));
 
-            Caption(left, L10n.T("lobby_name"), ref y);
-            lobbyField = UIKit.Field(left, ConnectionManager.PlayerName + "'s game", ConnectionManager.LobbyName, 38, 30);
-            Place(lobbyField.transform, ref y, 90);
+            var listTitle = UIKit.Label(root, L10n.T("servers"), 36, TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
+            listTitle.rectTransform.Place(new Vector2(0, 1), new Vector2(40, -140), new Vector2(600, 76));
+            var refresh = UIKit.Btn(root, L10n.T("refresh"), SearchNow, null, 30);
+            ((RectTransform)refresh.transform).Place(new Vector2(1, 1), new Vector2(-30, -140), new Vector2(230, 76));
+            browserTitle = UIKit.Label(root, "", 28, TextAnchor.MiddleRight, UIKit.DimText);
+            browserTitle.rectTransform.Place(new Vector2(1, 1), new Vector2(-280, -140), new Vector2(520, 76));
 
-            y -= 10;
-            var host = UIKit.Btn(left, L10n.T("host"), OnHost, UIKit.Accent, 44);
-            host.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
-            Place(host.transform, ref y, 120);
+            var table = UIKit.PanelBox(root, "Table").rectTransform;
+            table.Anchor(0, 0, 1, 1, new Vector2(30, 190), new Vector2(-30, -230));
+            var header = UIKit.Rect("Header", table).Anchor(0, 1, 1, 1, new Vector2(16, -64), new Vector2(-16, -8));
+            string[] heads = { "col_server", "map", "col_players", "col_code" };
+            for (int c = 0; c < heads.Length; c++)
+            {
+                var h = UIKit.Label(header, L10n.T(heads[c]), 26, c == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, UIKit.DimText, FontStyle.Bold);
+                h.rectTransform.Anchor(Cols[c], 0, Cols[c + 1], 1, new Vector2(c == 0 ? 24 : 0, 0), Vector2.zero);
+            }
+            UIKit.Img(table, "Line", new Color(1, 1, 1, 0.08f), false, false).rectTransform.Anchor(0, 1, 1, 1, new Vector2(16, -68), new Vector2(-16, -66));
+            list = UIKit.ScrollList(table, "Servers", out _, 4f);
+            ((RectTransform)list.parent.parent).Anchor(0, 0, 1, 1, new Vector2(12, 12), new Vector2(-12, -74));
 
-            y -= 10;
-            Caption(left, L10n.T("join_ip"), ref y);
-            ipField = UIKit.Field(left, "192.168.0.10", PlayerPrefs.GetString("last_ip", ""), 38, 40);
-            ipField.contentType = InputField.ContentType.Standard;
-            var ipRt = Place(ipField.transform, ref y, 90);
-            ipRt.offsetMax = new Vector2(-260, ipRt.offsetMax.y);
-            var joinIp = UIKit.Btn(left, L10n.T("join"), () => OnJoin(ipField.text, GameConfig.GamePort), UIKit.Good, 38);
-            var jr = (RectTransform)joinIp.transform;
-            jr.anchorMin = new Vector2(1, 1); jr.anchorMax = new Vector2(1, 1); jr.pivot = new Vector2(1, 1);
-            jr.sizeDelta = new Vector2(230, 90); jr.anchoredPosition = new Vector2(-30, ipRt.anchoredPosition.y);
+            codeField = UIKit.Field(root, L10n.T("code_hint"), PlayerPrefs.GetString("last_code", ""), 32, 8);
+            codeField.contentType = InputField.ContentType.Alphanumeric;
+            codeField.characterValidation = InputField.CharacterValidation.Alphanumeric;
+            codeField.onValueChanged.AddListener(v => { var up = v.ToUpperInvariant(); if (up != v) codeField.text = up; });
+            ((RectTransform)codeField.transform).Place(new Vector2(0, 0), new Vector2(30, 40), new Vector2(440, 110));
+            var connect = UIKit.Btn(root, L10n.T("connect"), () => OnJoin(codeField.text), null, 32);
+            ((RectTransform)connect.transform).Place(new Vector2(0, 0), new Vector2(485, 40), new Vector2(220, 110));
 
-            var right = UIKit.PanelBox(root, "Right").rectTransform.Anchor(0.44f, 0.05f, 0.97f, 0.82f);
-            browserTitle = UIKit.Label(right, L10n.T("servers"), 36, TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
-            browserTitle.rectTransform.Anchor(0, 1, 1, 1, new Vector2(30, -90), new Vector2(-280, -20));
-            var refresh = UIKit.Btn(right, L10n.T("refresh"), () => LanDiscovery.Instance?.Search(), null, 32);
-            ((RectTransform)refresh.transform).Place(new Vector2(1, 1), new Vector2(-30, -20), new Vector2(230, 70));
-            list = UIKit.ScrollList(right, "Servers", out _, 10f);
-            ((RectTransform)list.parent.parent).Anchor(0, 0, 1, 1, new Vector2(30, 140), new Vector2(-30, -110));
+            status = UIKit.Label(root, "", 28, TextAnchor.MiddleCenter, UIKit.DimText);
+            status.rectTransform.Anchor(0, 0, 1, 0, new Vector2(720, 40), new Vector2(-760, 150));
 
-            status = UIKit.Label(right, "", 30, TextAnchor.MiddleLeft, UIKit.DimText);
-            status.rectTransform.Anchor(0, 0, 1, 0, new Vector2(30, 30), new Vector2(-30, 120));
+            joinButton = UIKit.Btn(root, L10n.T("join"), () => selectedJoin?.Invoke(), UIKit.Good, 38);
+            ((RectTransform)joinButton.transform).Place(new Vector2(1, 0), new Vector2(-400, 40), new Vector2(330, 110));
+            var create = UIKit.Btn(root, L10n.T("create_lobby"), OpenCreatePopup, UIKit.Accent, 38);
+            create.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
+            ((RectTransform)create.transform).Place(new Vector2(1, 0), new Vector2(-30, 40), new Vector2(350, 110));
+            UpdateJoinButton();
+        }
+
+        void OpenCreatePopup()
+        {
+            if (createPopup != null) Destroy(createPopup);
+            var shade = UIKit.Img(canvas.transform, "CreatePopup", new Color(0, 0, 0, 0.65f), false);
+            shade.rectTransform.Anchor(0, 0, 1, 1);
+            createPopup = shade.gameObject;
+            var box = UIKit.PanelBox(shade.transform, "Box").rectTransform;
+            box.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(980, 500));
+            box.pivot = new Vector2(0.5f, 0.5f);
+            box.anchoredPosition = Vector2.zero;
+
+            var t = UIKit.Label(box, L10n.T("create_lobby"), 52, TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
+            t.rectTransform.Anchor(0, 1, 1, 1, new Vector2(30, -110), new Vector2(-30, -20));
+
+            var cap = UIKit.Label(box, L10n.T("lobby_name"), 28, TextAnchor.LowerLeft, UIKit.DimText);
+            cap.rectTransform.Anchor(0, 1, 1, 1, new Vector2(50, -160), new Vector2(-50, -120));
+            lobbyField = UIKit.Field(box, ConnectionManager.PlayerName + "'s game", ConnectionManager.LobbyName, 36, 30);
+            ((RectTransform)lobbyField.transform).Anchor(0, 1, 1, 1, new Vector2(50, -260), new Vector2(-50, -170));
+
+            var hint = UIKit.Label(box, L10n.T("hint_online"), 26, TextAnchor.MiddleCenter, UIKit.DimText);
+            hint.rectTransform.Anchor(0, 1, 1, 1, new Vector2(50, -340), new Vector2(-50, -275));
+
+            var cancel = UIKit.Btn(box, L10n.T("cancel"), CloseCreatePopup, null, 34);
+            ((RectTransform)cancel.transform).Anchor(0, 0, 0.5f, 0, new Vector2(50, 40), new Vector2(-8, 130));
+            var ok = UIKit.Btn(box, L10n.T("create"), OnCreate, UIKit.Accent, 38);
+            ok.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
+            ((RectTransform)ok.transform).Anchor(0.5f, 0, 1, 0, new Vector2(8, 40), new Vector2(-50, 130));
+        }
+
+        void CloseCreatePopup()
+        {
+            if (createPopup != null) Destroy(createPopup);
+            createPopup = null;
+            lobbyField = null;
+        }
+
+        void OnCreate()
+        {
+            if (busy) return;
+            ConnectionManager.LobbyName = lobbyField != null ? lobbyField.text : ConnectionManager.LobbyName;
+            CloseCreatePopup();
+            OnHost();
+        }
+
+        void SearchNow()
+        {
+            nextAutoRefresh = Time.unscaledTime + 10f;
+            OnlineLobby.Instance?.Search();
+        }
+
+        void RefreshList()
+        {
+            if (this == null || list == null) return;
+            var online = OnlineLobby.Instance;
+            bool searching = online != null && online.IsSearching;
+
+            var entries = new System.Collections.Generic.List<Entry>();
+            if (online != null)
+                foreach (var g in online.Found.Where(g => g.Joinable).OrderBy(g => g.Name))
+                {
+                    var game = g;
+                    entries.Add(new Entry { Key = g.Code, Name = g.Name, Players = g.Players, Max = g.MaxPlayers,
+                        Map = string.IsNullOrEmpty(g.MapKey) ? "—" : L10n.T(g.MapKey), Code = g.Code,
+                        Join = () => OnJoin(game.Code) });
+                }
+
+            if (browserTitle != null)
+                browserTitle.text = searching ? L10n.T("searching") : L10n.F("servers_n", entries.Count);
+
+            UIKit.Clear(list);
+            Entry selected = null;
+            foreach (var e in entries) if (e.Key == selectedKey) selected = e;
+            selectedJoin = selected != null ? selected.Join : null;
+            if (selected == null) selectedKey = null;
+            UpdateJoinButton();
+
+            if (entries.Count == 0)
+            {
+                string msg = searching ? L10n.T("searching") : L10n.T("no_servers");
+                if (!searching && online != null && !string.IsNullOrEmpty(online.LastError)) msg = ErrorText(online.LastError) + "\n" + msg;
+                var t = UIKit.Label(list, msg, 30, TextAnchor.MiddleCenter, UIKit.DimText);
+                t.Height(160);
+                return;
+            }
+            foreach (var e in entries) AddRow(e);
+        }
+
+        void AddRow(Entry e)
+        {
+            bool sel = e.Key == selectedKey;
+            var row = UIKit.Img(list, "Row", sel ? new Color(0.55f, 0.42f, 0.16f, 1f) : new Color(0.26f, 0.21f, 0.18f, 1f), false);
+            row.Height(76);
+            var btn = row.gameObject.AddComponent<Button>();
+            btn.targetGraphic = row;
+            var cb = btn.colors; cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f); cb.pressedColor = new Color(0.85f, 0.85f, 0.85f); btn.colors = cb;
+            var entry = e;
+            btn.onClick.AddListener(() =>
+            {
+                if (selectedKey == entry.Key && Time.unscaledTime - lastRowClick < 0.6f) { entry.Join(); return; }
+                lastRowClick = Time.unscaledTime;
+                selectedKey = entry.Key;
+                RefreshList();
+            });
+
+            string[] cells = { e.Name, e.Map, e.Players + " / " + e.Max, e.Code };
+            for (int c = 0; c < cells.Length; c++)
+            {
+                var l = UIKit.Label(row.transform, cells[c], c == 0 ? 32 : 28, c == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, c == 0 ? UIKit.TextCol : UIKit.DimText, c == 0 ? FontStyle.Bold : FontStyle.Normal);
+                if (c > 0) l.horizontalOverflow = HorizontalWrapMode.Overflow;
+                l.rectTransform.Anchor(Cols[c], 0, Cols[c + 1], 1, new Vector2(c == 0 ? 24 : 0, 0), Vector2.zero);
+            }
+        }
+
+        void UpdateJoinButton()
+        {
+            if (joinButton != null) joinButton.interactable = selectedJoin != null && !busy;
         }
 
         void BackButton(Transform root)
@@ -169,65 +301,59 @@ namespace MouseGame.UI
             return rt;
         }
 
-        void RefreshList()
+        static string ErrorText(string err)
         {
-            if (list == null) return;
-            UIKit.Clear(list);
-            var lan = LanDiscovery.Instance;
-            var games = lan != null ? lan.Found.OrderBy(g => g.Name).ToList() : new System.Collections.Generic.List<DiscoveredGame>();
-            if (browserTitle != null)
-                browserTitle.text = L10n.T("servers") + (lan != null && lan.IsSearching ? "  —  " + L10n.T("searching") : "");
-            if (games.Count == 0)
-            {
-                var t = UIKit.Label(list, lan != null && lan.IsSearching ? L10n.T("searching") : L10n.T("no_servers"), 30, TextAnchor.MiddleCenter, UIKit.DimText);
-                t.Height(120);
-                return;
-            }
-            foreach (var g in games)
-            {
-                var row = UIKit.PanelBox(list, "Game", new Color(0.28f, 0.23f, 0.19f, 1f));
-                row.Height(110);
-                var info = UIKit.Label(row.transform, $"<b>{g.Name}</b>\n<size=26><color=#bfb39e>{g.Address}  •  {L10n.F("players_n", g.Players, g.MaxPlayers)}{(g.Joinable ? "" : "  •  " + L10n.T("in_game"))}</color></size>", 34);
-                info.supportRichText = true;
-                info.rectTransform.Anchor(0, 0, 1, 1, new Vector2(24, 6), new Vector2(-260, -6));
-                var game = g;
-                var b = UIKit.Btn(row.transform, L10n.T("join"), () => OnJoin(game.Address, game.Port), UIKit.Good, 34);
-                ((RectTransform)b.transform).Place(new Vector2(1, 0.5f), new Vector2(-16, 0), new Vector2(220, 80));
-                b.interactable = g.Joinable;
-            }
+            if (string.IsNullOrEmpty(err)) return L10n.T("conn_failed");
+            string t = L10n.T(err);
+            return t != err ? t : L10n.F("online_error", err);
         }
 
         void SaveFields()
         {
-            ConnectionManager.PlayerName = nameField.text;
-            ConnectionManager.LobbyName = lobbyField.text;
+            if (nameField != null) ConnectionManager.PlayerName = nameField.text;
         }
 
-        void OnHost()
+        async void OnHost()
         {
+            if (busy) return;
+            busy = true;
             SaveFields();
-            LanDiscovery.Instance?.StopSearch();
-            SetStatus(L10n.T("connecting"), UIKit.DimText);
-            if (!ConnectionManager.Instance.Host()) SetStatus(L10n.T("conn_failed"), UIKit.Bad);
+            SetStatus(L10n.T("creating"), UIKit.DimText);
+            bool ok = await ConnectionManager.Instance.Host();
+            busy = false;
+            if (this == null) return;
+            UpdateJoinButton();
+            if (!ok) SetStatus(ErrorText(ConnectionManager.Instance.LastError), UIKit.Bad);
         }
 
-        void OnJoin(string address, ushort port)
+        async void OnJoin(string code)
         {
+            if (busy) return;
+            code = (code ?? "").Trim().ToUpperInvariant();
+            if (code.Length == 0) { SetStatus(L10n.T("enter_code"), UIKit.Bad); return; }
+            busy = true;
             SaveFields();
-            if (string.IsNullOrWhiteSpace(address)) address = "127.0.0.1";
-            PlayerPrefs.SetString("last_ip", address);
-            LanDiscovery.Instance?.StopSearch();
-            SetStatus(L10n.T("connecting") + " " + address, UIKit.DimText);
-            connectTimeout = Time.unscaledTime + 10f;
-            if (!ConnectionManager.Instance.Join(address, port)) SetStatus(L10n.T("conn_failed"), UIKit.Bad);
+            PlayerPrefs.SetString("last_code", code);
+            SetStatus(L10n.F("joining_room", code), UIKit.DimText);
+            bool ok = await ConnectionManager.Instance.Join(code);
+            busy = false;
+            if (this == null) return;
+            UpdateJoinButton();
+            if (!ok) { SetStatus(ErrorText(ConnectionManager.Instance.LastError), UIKit.Bad); return; }
+            connectTimeout = Time.unscaledTime + 15f;
         }
 
         void Update()
         {
 #if ENABLE_INPUT_SYSTEM
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (page != Page.Home && kb != null && kb.escapeKey.wasPressedThisFrame) Open(Page.Home);
+            if (page != Page.Home && kb != null && kb.escapeKey.wasPressedThisFrame)
+            {
+                if (createPopup != null) CloseCreatePopup();
+                else Open(Page.Home);
+            }
 #endif
+            if (page == Page.Multiplayer && !busy && createPopup == null && Time.unscaledTime > nextAutoRefresh) SearchNow();
             var nm = Unity.Netcode.NetworkManager.Singleton;
             if (connectTimeout > 0f && nm != null && !nm.IsListening && !nm.ShutdownInProgress)
             {
