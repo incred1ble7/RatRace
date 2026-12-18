@@ -50,6 +50,7 @@ namespace MouseGame.EditorTools
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.OpenScene(SceneDir + GameConfig.BootScene + ".unity");
+            UIBaker.BakeAll(false);
             Debug.Log("[Net] Everything built. Press Play in the Boot scene.");
         }
 

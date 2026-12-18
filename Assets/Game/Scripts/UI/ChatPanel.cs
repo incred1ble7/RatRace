@@ -6,41 +6,59 @@ namespace MouseGame.UI
 {
     public class ChatPanel : MonoBehaviour
     {
-        Text log;
-        InputField input;
-        ScrollRect scroll;
+        [SerializeField] Text log;
+        [SerializeField] InputField input;
+        [SerializeField] ScrollRect scroll;
+        [SerializeField] Button sendButton;
 
-        public static ChatPanel Create(Transform parent)
+        bool wired;
+
+        public static ChatPanel CreateLayout(Transform parent)
         {
             var box = UIKit.PanelBox(parent, "Chat");
             var cp = box.gameObject.AddComponent<ChatPanel>();
-            cp.Build(box.rectTransform);
+            cp.BuildLayout(box.rectTransform);
             return cp;
         }
 
-        void Build(RectTransform root)
+        void BuildLayout(RectTransform root)
         {
             var title = UIKit.Label(root, L10n.T("chat"), 30, TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
+            title.name = "Title";
             title.rectTransform.Anchor(0, 1, 1, 1, new Vector2(20, -50), new Vector2(-20, -8));
 
             var content = UIKit.ScrollList(root, "Log", out scroll, 0f);
             ((RectTransform)scroll.transform).Anchor(0, 0, 1, 1, new Vector2(14, 90), new Vector2(-14, -56));
             log = UIKit.Label(content, "", 28, TextAnchor.LowerLeft);
+            log.name = "LogText";
             log.supportRichText = true;
             log.verticalOverflow = VerticalWrapMode.Overflow;
 
             input = UIKit.Field(root, L10n.T("chat_hint"), "", 28, 120);
+            input.name = "MessageField";
             ((RectTransform)input.transform).Anchor(0, 0, 1, 0, new Vector2(14, 14), new Vector2(-150, 78));
-            input.onEndEdit.AddListener(OnEndEdit);
-            var send = UIKit.Btn(root, L10n.T("send"), Send, UIKit.Accent, 28);
-            send.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
-            ((RectTransform)send.transform).Anchor(1, 0, 1, 0, new Vector2(-140, 14), new Vector2(-14, 78));
+            sendButton = UIKit.Btn(root, L10n.T("send"), null, UIKit.Accent, 28);
+            sendButton.name = "SendButton";
+            sendButton.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
+            ((RectTransform)sendButton.transform).Anchor(1, 0, 1, 0, new Vector2(-140, 14), new Vector2(-14, 78));
+        }
 
+        void Wire()
+        {
+            if (wired) return;
+            wired = true;
+            input.onEndEdit.AddListener(OnEndEdit);
+            sendButton.onClick.AddListener(Send);
+        }
+
+        void OnEnable()
+        {
+            Wire();
             SessionManager.ChatReceived += OnChat;
             Redraw();
         }
 
-        void OnDestroy()
+        void OnDisable()
         {
             SessionManager.ChatReceived -= OnChat;
             GameInput.Blocked = false;
@@ -92,7 +110,7 @@ namespace MouseGame.UI
             }
             log.text = sb.ToString();
             Canvas.ForceUpdateCanvases();
-            scroll.verticalNormalizedPosition = 0f;
+            if (scroll != null) scroll.verticalNormalizedPosition = 0f;
         }
     }
 }

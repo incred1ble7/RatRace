@@ -26,6 +26,8 @@ namespace MouseGame.UI
             get
             {
                 if (arrow != null) return arrow;
+                arrow = Resources.Load<Sprite>("UI/Arrow");
+                if (arrow != null) return arrow;
                 const int s = 96;
                 const int ss = 4;
                 var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
@@ -58,6 +60,8 @@ namespace MouseGame.UI
             get
             {
                 if (round != null) return round;
+                round = Resources.Load<Sprite>("UI/Round");
+                if (round != null) return round;
                 const int s = 64;
                 var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                 var px = new Color32[s * s];
@@ -78,29 +82,36 @@ namespace MouseGame.UI
 
         public static Canvas CreateCanvas(string name, int order)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            return SetupCanvas(new GameObject(name, typeof(RectTransform)), order);
+        }
+
+        public static Canvas SetupCanvas(GameObject go, int order)
+        {
+            if (go.GetComponent<RectTransform>() == null) go.AddComponent<RectTransform>();
             var c = go.GetComponent<Canvas>();
+            if (c == null) c = go.AddComponent<Canvas>();
             c.renderMode = RenderMode.ScreenSpaceOverlay;
             c.sortingOrder = order;
             c.pixelPerfect = false;
             var sc = go.GetComponent<CanvasScaler>();
+            if (sc == null) sc = go.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             sc.referenceResolution = new Vector2(1920, 1080);
             sc.matchWidthOrHeight = 0.6f;
+            if (go.GetComponent<GraphicRaycaster>() == null) go.AddComponent<GraphicRaycaster>();
             EnsureEventSystem();
             return c;
         }
 
         public static void EnsureEventSystem()
         {
-            if (EventSystem.current != null) return;
+            if (UnityEngine.Object.FindFirstObjectByType<EventSystem>() != null) return;
             var es = new GameObject("EventSystem", typeof(EventSystem));
 #if ENABLE_INPUT_SYSTEM
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
             es.AddComponent<StandaloneInputModule>();
 #endif
-            UnityEngine.Object.DontDestroyOnLoad(es);
         }
 
         public static RectTransform Rect(string name, Transform parent)
