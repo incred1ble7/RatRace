@@ -14,9 +14,12 @@ namespace MouseGame
 
         Canvas canvas;
         Text timer, scores, carry, toast, bigText, hint;
-        Button takeBtn, dashBtn, trapBtn;
+        Button dashBtn, trapBtn;
         Image dashFill, trapFill;
         RectTransform tagsRoot;
+        RectTransform holeMarker, holeArrow;
+        Image holeArrowImg, holeArrowShadow;
+        Text holeLabel;
         readonly Dictionary<NetMouse, Text> tags = new Dictionary<NetMouse, Text>();
         GameObject chatBox, menuBox, resultsBox;
         float toastUntil;
@@ -55,6 +58,7 @@ namespace MouseGame
             var root = canvas.transform;
 
             tagsRoot = UIKit.Rect("NameTags", root).Anchor(0, 0, 1, 1);
+            BuildHoleMarker(root);
 
             var tb = UIKit.PanelBox(root, "TimerBox", UIKit.Bg);
             ((RectTransform)tb.transform).Place(new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(300, 100));
@@ -98,10 +102,8 @@ namespace MouseGame
             GameInput.Joystick = joy;
             zone.gameObject.SetActive(touch);
 
-            takeBtn = RoundButton(root, L10n.T("take"), new Vector2(-60, 60), 260, UIKit.Accent, GameInput.PressTake, out _);
-            takeBtn.ButtonText().color = new Color(0.2f, 0.12f, 0.05f);
-            dashBtn = RoundButton(root, L10n.T("dash"), new Vector2(-340, 40), 190, new Color(0.40f, 0.65f, 0.95f), GameInput.PressDash, out dashFill);
-            trapBtn = RoundButton(root, L10n.T("trap"), new Vector2(-120, 340), 190, new Color(0.80f, 0.45f, 0.35f), GameInput.PressTrap, out trapFill);
+            dashBtn = RoundButton(root, L10n.T("dash"), new Vector2(-60, 60), 260, new Color(0.40f, 0.65f, 0.95f), GameInput.PressDash, out dashFill);
+            trapBtn = RoundButton(root, L10n.T("trap"), new Vector2(-350, 50), 190, new Color(0.80f, 0.45f, 0.35f), GameInput.PressTrap, out trapFill);
 
             hint = UIKit.Label(root, touch ? "" : L10n.T("hint_pc"), 26, TextAnchor.LowerCenter, UIKit.DimText);
             hint.rectTransform.Anchor(0.2f, 0, 0.8f, 0, new Vector2(0, 10), new Vector2(0, 60));
@@ -212,13 +214,12 @@ namespace MouseGame
             {
                 int n = me.CarriedCount.Value;
                 carry.text = n > 0 ? (n >= GameConfig.MaxCarry ? L10n.T("full_paws") : L10n.F("carry", n, me.CarriedValue.Value)) : "";
-                takeBtn.interactable = me.NearbyFood != null && !me.IsStunned;
-                ((Image)takeBtn.targetGraphic).color = takeBtn.interactable ? UIKit.Accent : new Color(0.6f, 0.55f, 0.45f, 0.6f);
                 dashFill.fillAmount = me.DashCooldown01;
                 trapFill.fillAmount = me.TrapCooldown01;
             }
 
             UpdateNameTags();
+            UpdateHoleMarker(me, mm);
         }
 
         void UpdateScores()
@@ -241,6 +242,88 @@ namespace MouseGame
             var list = new List<PlayerInfo>();
             for (int i = 0; i < s.Players.Count; i++) list.Add(s.Players[i]);
             return list.OrderByDescending(p => p.Score).ThenBy(p => p.Slot).ToList();
+        }
+
+        void BuildHoleMarker(Transform root)
+        {
+            holeMarker = UIKit.Rect("HoleMarker", root);
+            holeMarker.anchorMin = holeMarker.anchorMax = Vector2.zero;
+            holeMarker.sizeDelta = new Vector2(10, 10);
+            holeArrow = UIKit.Rect("Arrow", holeMarker);
+            holeArrow.sizeDelta = new Vector2(96, 96);
+            var shadow = UIKit.Rect("Shadow", holeArrow);
+            shadow.Anchor(0, 0, 1, 1, new Vector2(-7, -10), new Vector2(7, 4));
+            holeArrowShadow = shadow.gameObject.AddComponent<Image>();
+            holeArrowShadow.sprite = UIKit.Arrow;
+            holeArrowShadow.color = new Color(0, 0, 0, 0.55f);
+            holeArrowShadow.raycastTarget = false;
+            var fill = UIKit.Rect("Fill", holeArrow).Anchor(0, 0, 1, 1);
+            holeArrowImg = fill.gameObject.AddComponent<Image>();
+            holeArrowImg.sprite = UIKit.Arrow;
+            holeArrowImg.raycastTarget = false;
+            holeLabel = UIKit.Label(holeMarker, "", 30, TextAnchor.MiddleCenter, UIKit.TextCol, FontStyle.Bold);
+            holeLabel.rectTransform.sizeDelta = new Vector2(360, 44);
+            var o = holeLabel.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0, 0, 0, 0.85f); o.effectDistance = new Vector2(2, -2);
+            holeMarker.gameObject.SetActive(false);
+        }
+
+        void UpdateHoleMarker(NetMouse me, MatchManager mm)
+        {
+            if (holeMarker == null) return;
+            var cam = Camera.main;
+            var hole = me != null && mm != null && mm.IsSpawned && mm.Map != null && mm.State.Value != MatchState.Ended ? mm.Map.GetHole(me.Slot.Value) : null;
+            if (cam == null || hole == null) { holeMarker.gameObject.SetActive(false); return; }
+
+            Vector3 target = hole.transform.position + hole.transform.forward * 0.3f;
+            Vector3 flat = target - me.transform.position;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            bool carrying = me.CarriedCount.Value > 0;
+            if (dist < 1.1f && !carrying) { holeMarker.gameObject.SetActive(false); return; }
+            holeMarker.gameObject.SetActive(true);
+
+            Color col = GameConfig.SlotColor(me.Slot.Value);
+            float pulse = carrying ? 1f + 0.18f * Mathf.Sin(Time.time * 9f) : 1f;
+            holeArrowImg.color = col;
+            holeLabel.color = col;
+
+            float scale = canvas.scaleFactor;
+            Vector2 screen = new Vector2(Screen.width, Screen.height) / scale;
+            Vector3 sp = cam.WorldToScreenPoint(target + Vector3.up * 0.25f);
+            Vector2 p = new Vector2(sp.x, sp.y) / scale;
+            const float margin = 90f;
+            bool onScreen = sp.z > 0f && p.x > 60f && p.x < screen.x - 60f && p.y > 60f && p.y < screen.y - 60f;
+
+            if (onScreen)
+            {
+                float bob = Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 20f;
+                bool above = p.y + 170f < screen.y - 250f;
+                holeMarker.anchoredPosition = p + new Vector2(0, above ? 70f + bob : -70f - bob);
+                holeArrow.localRotation = Quaternion.Euler(0, 0, above ? 180f : 0f);
+                holeArrow.anchoredPosition = Vector2.zero;
+                holeArrow.localScale = Vector3.one * 0.9f * pulse;
+                holeLabel.rectTransform.anchoredPosition = new Vector2(0, above ? 72f : -72f);
+                holeLabel.text = L10n.T("your_hole");
+                return;
+            }
+
+            Vector2 c = screen * 0.5f;
+            Vector2 d = p - c;
+            if (sp.z < 0f) d = -d;
+            if (d.sqrMagnitude < 1f) d = Vector2.down;
+            float sx = (c.x - margin) / Mathf.Max(0.001f, Mathf.Abs(d.x));
+            float sy = (c.y - margin) / Mathf.Max(0.001f, Mathf.Abs(d.y));
+            Vector2 edge = c + d * Mathf.Min(sx, sy);
+            edge.y = Mathf.Min(edge.y, screen.y - 290f);
+            holeMarker.anchoredPosition = edge;
+            float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f;
+            holeArrow.localRotation = Quaternion.Euler(0, 0, ang);
+            holeArrow.anchoredPosition = Vector2.zero;
+            holeArrow.localScale = Vector3.one * pulse;
+            Vector2 dn = d.normalized;
+            Vector2 inward = -dn * (80f + Mathf.Abs(dn.x) * 140f);
+            holeLabel.rectTransform.anchoredPosition = inward;
+            holeLabel.text = L10n.F("hole_dist", Mathf.RoundToInt(dist));
         }
 
         void UpdateNameTags()
@@ -299,14 +382,14 @@ namespace MouseGame
             var w = UIKit.Label(panel.transform, winner, 46, TextAnchor.MiddleCenter, UIKit.TextCol, FontStyle.Bold);
             w.rectTransform.Anchor(0, 1, 1, 1, new Vector2(0, -180), new Vector2(0, -110));
 
-            string[] cols = { "col_player", "col_score", "col_delivered", "col_hits", "col_lost", "col_traps" };
-            float[] widths = { 0.30f, 0.14f, 0.14f, 0.14f, 0.14f, 0.14f };
+            string[] cols = { "col_player", "col_score", "col_delivered", "col_hits", "col_lost", "col_traps", "col_shoves" };
+            float[] widths = { 0.24f, 0.12f, 0.12f, 0.12f, 0.12f, 0.12f, 0.12f };
             float top = -200f;
             Row(panel.transform, top, cols.Select(L10n.T).ToArray(), widths, UIKit.DimText, 30);
             for (int i = 0; i < sorted.Count; i++)
             {
                 var p = sorted[i];
-                var vals = new[] { (i + 1) + ". " + p.Name, p.Score.ToString(), p.Delivered.ToString(), p.CatHits.ToString(), p.Lost.ToString(), p.TrapsHit.ToString() };
+                var vals = new[] { (i + 1) + ". " + p.Name, p.Score.ToString(), p.Delivered.ToString(), p.CatHits.ToString(), p.Lost.ToString(), p.TrapsHit.ToString(), p.Shoves.ToString() };
                 Row(panel.transform, top - 70f * (i + 1), vals, widths, GameConfig.SlotColor(p.Slot), 38);
             }
 

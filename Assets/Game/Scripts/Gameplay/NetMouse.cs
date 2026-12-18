@@ -27,6 +27,10 @@ namespace MouseGame
         Vector3 velocity;
         float verticalVelocity;
         float dashUntil, dashReadyAt, trapReadyAt;
+        float nextAutoTake, staggerUntil;
+        bool shovedThisDash;
+        Vector3 knock;
+        double shoveImmuneUntil;
         Vector3 spawnPos;
         Quaternion spawnRot;
 
@@ -98,7 +102,8 @@ namespace MouseGame
         void OwnerUpdate()
         {
             bool frozen = IsStunned;
-            bool canAct = InputEnabled.Value && !frozen;
+            bool staggered = Time.time < staggerUntil;
+            bool canAct = InputEnabled.Value && !frozen && !staggered;
             Vector2 input = canAct ? GameInput.Move : Vector2.zero;
             if (frozen)
             {
@@ -123,24 +128,76 @@ namespace MouseGame
             if (wish.sqrMagnitude > 0.0001f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(wish), 720f * Time.deltaTime);
 
-            verticalVelocity = cc.isGrounded ? -1f : verticalVelocity - 20f * Time.deltaTime;
-            cc.Move((velocity + Vector3.up * verticalVelocity) * Time.deltaTime);
+            if (frozen) knock = Vector3.zero;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            verticalVelocity = cc.isGrounded ? -1f : verticalVelocity - 20f * dt;
+            cc.Move((velocity + knock + Vector3.up * verticalVelocity) * dt);
+            knock *= Mathf.Exp(-7f * dt);
+            if (knock.sqrMagnitude < 0.01f) knock = Vector3.zero;
             if (transform.position.y < -5f) Respawn();
 
             NearbyFood = CarriedCount.Value < GameConfig.MaxCarry ? FoodItem.FindNearest(transform.position, GameConfig.PickupRadius) : null;
 
             if (!canAct) return;
-            if (GameInput.Take && NearbyFood != null) TakeRpc(NearbyFood.NetworkObject);
+            if (NearbyFood != null && Time.time >= nextAutoTake)
+            {
+                nextAutoTake = Time.time + GameConfig.AutoPickupInterval;
+                TakeRpc(NearbyFood.NetworkObject);
+            }
             if (GameInput.Dash && Time.time >= dashReadyAt)
             {
                 dashUntil = Time.time + GameConfig.DashDuration;
                 dashReadyAt = Time.time + GameConfig.DashCooldown;
+                shovedThisDash = false;
             }
+            if (!shovedThisDash && Time.time < dashUntil + 0.08f) TryShove();
             if (GameInput.Trap && Time.time >= trapReadyAt)
             {
                 trapReadyAt = Time.time + GameConfig.TrapCooldown;
                 PlaceTrapRpc(transform.position - transform.forward * 0.35f);
             }
+        }
+
+        void TryShove()
+        {
+            Vector3 p = transform.position;
+            float r = GameConfig.ShoveRadius;
+            foreach (var other in All)
+            {
+                if (other == this || !other.IsSpawned) continue;
+                Vector3 d = other.transform.position - p;
+                if (Mathf.Abs(d.y) > 0.5f) continue;
+                d.y = 0f;
+                if (d.sqrMagnitude > r * r) continue;
+                shovedThisDash = true;
+                Vector3 dir = d.sqrMagnitude > 0.0001f ? d.normalized : transform.forward;
+                ShoveRpc(other.NetworkObject, dir);
+                return;
+            }
+        }
+
+        [Rpc(SendTo.Server)]
+        void ShoveRpc(NetworkObjectReference targetRef, Vector3 dir)
+        {
+            if (!InputEnabled.Value || IsStunned) return;
+            if (!targetRef.TryGet(out var no) || !no.TryGetComponent(out NetMouse target) || target == this) return;
+            if (target.IsStunned || Now < target.shoveImmuneUntil) return;
+            Vector3 d = target.transform.position - transform.position;
+            d.y = 0f;
+            float slack = GameConfig.ShoveRadius + 1.0f;
+            if (d.sqrMagnitude > slack * slack) return;
+            dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : transform.forward;
+            target.shoveImmuneUntil = Now + GameConfig.ShoveImmuneSeconds;
+            MatchManager.Instance?.ServerShove(this, target, dir);
+        }
+
+        [Rpc(SendTo.Owner)]
+        public void KnockbackRpc(Vector3 impulse)
+        {
+            knock = impulse;
+            staggerUntil = Time.time + GameConfig.ShoveStagger;
+            dashUntil = 0f;
         }
 
         float SpeedFactor()
@@ -200,7 +257,7 @@ namespace MouseGame
         }
 
         [Rpc(SendTo.Owner)]
-        public void NotifyRpc(string key, int arg) => GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered");
+        public void NotifyRpc(string key, int arg) => GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered" || key == "shove_hit" || key == "trap_hit");
 
         void UpdateVisuals()
         {

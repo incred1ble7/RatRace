@@ -93,12 +93,46 @@ namespace MouseGame.UI
         {
             BackButton(root);
             var title = UIKit.Label(root, L10n.T("how_to_play"), 64, TextAnchor.MiddleCenter, UIKit.Accent, FontStyle.Bold);
-            title.rectTransform.Anchor(0, 1, 1, 1, new Vector2(300, -140), new Vector2(-300, -30));
-            var panel = UIKit.PanelBox(root, "Rules").rectTransform.Anchor(0.08f, 0.06f, 0.92f, 0.82f);
-            var text = UIKit.Label(panel, L10n.T("rules_text"), 36, TextAnchor.UpperLeft);
-            text.supportRichText = true;
-            text.lineSpacing = 1.15f;
-            text.rectTransform.Anchor(0, 0, 1, 1, new Vector2(50, 40), new Vector2(-50, -40));
+            title.rectTransform.Anchor(0, 1, 1, 1, new Vector2(300, -130), new Vector2(-300, -24));
+
+            string[] keys = { "goal", "carry", "shove", "trap", "cat", "safe" };
+            Color[] colors =
+            {
+                UIKit.Accent,
+                new Color(0.98f, 0.62f, 0.25f),
+                new Color(0.40f, 0.65f, 0.95f),
+                new Color(0.80f, 0.45f, 0.35f),
+                UIKit.Bad,
+                UIKit.Good,
+            };
+            var grid = UIKit.Rect("Cards", root).Anchor(0, 0, 1, 1, new Vector2(40, 36), new Vector2(-40, -150));
+            for (int i = 0; i < keys.Length; i++)
+            {
+                int col = i % 3, row = i / 3;
+                float x0 = col / 3f, x1 = (col + 1) / 3f, y1 = 1f - row / 2f, y0 = 1f - (row + 1) / 2f;
+                var card = UIKit.PanelBox(grid, "Card").rectTransform;
+                card.Anchor(x0, y0, x1, y1, new Vector2(12, 12), new Vector2(-12, -12));
+
+                var stripe = UIKit.Img(card, "Stripe", colors[i], false, false).rectTransform;
+                stripe.Anchor(0, 1, 1, 1, new Vector2(0, -10), Vector2.zero);
+
+                var badge = UIKit.Img(card, "Badge", colors[i], true, false);
+                badge.sprite = UIKit.Round;
+                badge.type = Image.Type.Simple;
+                badge.rectTransform.Place(new Vector2(0, 1), new Vector2(28, -34), new Vector2(76, 76));
+                var num = UIKit.Label(badge.transform, (i + 1).ToString(), 40, TextAnchor.MiddleCenter, new Color(0.18f, 0.11f, 0.05f), FontStyle.Bold);
+                num.rectTransform.Anchor(0, 0, 1, 1);
+
+                var head = UIKit.Label(card, L10n.T("help_" + keys[i] + "_t"), 40, TextAnchor.MiddleLeft, colors[i], FontStyle.Bold);
+                head.rectTransform.Anchor(0, 1, 1, 1, new Vector2(124, -110), new Vector2(-20, -30));
+
+                var body = UIKit.Label(card, L10n.T("help_" + keys[i]), 34, TextAnchor.UpperLeft, UIKit.TextCol);
+                body.lineSpacing = 1.1f;
+                body.resizeTextForBestFit = true;
+                body.resizeTextMinSize = 20;
+                body.resizeTextMaxSize = 34;
+                body.rectTransform.Anchor(0, 0, 1, 1, new Vector2(30, 24), new Vector2(-28, -128));
+            }
         }
 
         sealed class Entry

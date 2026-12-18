@@ -205,10 +205,15 @@ namespace MouseGame
 
         public void OnTrapTriggered(Trap trap, NetMouse victim)
         {
-            victim.SlowUntil.Value = Now + GameConfig.TrapSlowSeconds;
-            victim.NotifyRpc("trapped", 0);
-            SessionManager.Instance.Modify(trap.OwnerPlayer.Value, p => { p.TrapsHit += 1; return p; });
-            trapByPlayer.Remove(trap.OwnerPlayer.Value);
+            Vector3 pos = victim.transform.position;
+            victim.StunUntil.Value = Now + GameConfig.TrapStunSeconds;
+            int lost = DropFood(victim, GameConfig.TrapDrop, pos, pos.y);
+            victim.NotifyRpc("trapped", lost);
+            ulong owner = trap.OwnerPlayer.Value;
+            SessionManager.Instance.Modify(owner, p => { p.TrapsHit += 1; return p; });
+            SessionManager.Instance.Modify(victim.OwnerClientId, p => { p.Lost += lost; return p; });
+            foreach (var m in NetMouse.All) if (m.OwnerClientId == owner) { m.NotifyRpc("trap_hit", lost); break; }
+            trapByPlayer.Remove(owner);
             trap.NetworkObject.Despawn(true);
         }
 
@@ -390,24 +395,41 @@ namespace MouseGame
         void HitByCat(NetMouse m, float groundY, Vector3 at)
         {
             m.StunUntil.Value = Now + GameConfig.CatStunSeconds;
-            int count = m.CarriedCount.Value, value = m.CarriedValue.Value;
-            int lose = Mathf.CeilToInt(count / 2f);
-            if (lose > 0)
-            {
-                int lostValue = Mathf.Max(lose, Mathf.RoundToInt(value * (float)lose / count));
-                m.CarriedCount.Value = count - lose;
-                m.CarriedValue.Value = Mathf.Max(0, value - lostValue);
-                for (int i = 0; i < lose; i++)
-                {
-                    int v = lostValue / lose + (i < lostValue % lose ? 1 : 0);
-                    float a = (i / (float)lose) * Mathf.PI * 2f + Random.value;
-                    Vector3 p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(0.6f, 1.0f);
-                    p.y = groundY;
-                    SpawnFood(p, v >= 4 ? 3 : v >= 2 ? 2 : 1, Mathf.Max(1, v));
-                }
-            }
+            int lose = Mathf.CeilToInt(m.CarriedCount.Value / 2f);
+            lose = DropFood(m, lose, at, groundY);
             SessionManager.Instance.Modify(m.OwnerClientId, p => { p.CatHits += 1; p.Lost += lose; return p; });
             m.NotifyRpc("cat_hit", lose);
+        }
+
+        int DropFood(NetMouse m, int lose, Vector3 at, float groundY)
+        {
+            int count = m.CarriedCount.Value, value = m.CarriedValue.Value;
+            lose = Mathf.Min(lose, count);
+            if (lose <= 0) return 0;
+            int lostValue = Mathf.Max(lose, Mathf.RoundToInt(value * (float)lose / count));
+            m.CarriedCount.Value = count - lose;
+            m.CarriedValue.Value = Mathf.Max(0, value - lostValue);
+            for (int i = 0; i < lose; i++)
+            {
+                int v = lostValue / lose + (i < lostValue % lose ? 1 : 0);
+                float a = (i / (float)lose) * Mathf.PI * 2f + Random.value;
+                Vector3 p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(0.6f, 1.0f);
+                p.y = groundY;
+                SpawnFood(p, v >= 4 ? 3 : v >= 2 ? 2 : 1, Mathf.Max(1, v));
+            }
+            return lose;
+        }
+
+        public void ServerShove(NetMouse attacker, NetMouse victim, Vector3 dir)
+        {
+            if (!IsPlaying) return;
+            Vector3 pos = victim.transform.position;
+            int lost = DropFood(victim, GameConfig.ShoveDrop, pos + dir * 0.4f, pos.y);
+            victim.KnockbackRpc(dir * GameConfig.ShoveKnockback);
+            SessionManager.Instance.Modify(attacker.OwnerClientId, p => { p.Shoves += 1; return p; });
+            SessionManager.Instance.Modify(victim.OwnerClientId, p => { p.Lost += lost; return p; });
+            victim.NotifyRpc("shoved", lost);
+            attacker.NotifyRpc("shove_hit", lost);
         }
 
         void UpdateCatVisuals()

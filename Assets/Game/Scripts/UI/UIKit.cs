@@ -20,6 +20,38 @@ namespace MouseGame.UI
         static Font font;
         public static Font Font => font != null ? font : (font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
 
+        static Sprite arrow;
+        public static Sprite Arrow
+        {
+            get
+            {
+                if (arrow != null) return arrow;
+                const int s = 96;
+                const int ss = 4;
+                var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var px = new Color32[s * s];
+                for (int y = 0; y < s; y++)
+                for (int x = 0; x < s; x++)
+                {
+                    int hits = 0;
+                    for (int sy = 0; sy < ss; sy++)
+                    for (int sx = 0; sx < ss; sx++)
+                    {
+                        float u = (x + (sx + 0.5f) / ss) / s - 0.5f;
+                        float v = (y + (sy + 0.5f) / ss) / s;
+                        bool head = v >= 0.45f && v <= 0.95f && Mathf.Abs(u) <= (0.95f - v) * 0.92f;
+                        bool stem = v >= 0.06f && v < 0.47f && Mathf.Abs(u) <= 0.13f;
+                        if (head || stem) hits++;
+                    }
+                    px[y * s + x] = new Color32(255, 255, 255, (byte)(hits * 255 / (ss * ss)));
+                }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                arrow = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 100f);
+                return arrow;
+            }
+        }
+
         static Sprite round;
         public static Sprite Round
         {

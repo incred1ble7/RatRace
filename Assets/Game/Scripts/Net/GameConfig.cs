@@ -22,8 +22,8 @@ namespace MouseGame.Net
 
         public static readonly MapInfo[] Maps =
         {
-            new MapInfo { Scene = "Game_Kitchen",      NameKey = "map_day",   MatchSeconds = 150f, CatInterval = 2.9f, CatWarning = 0.85f, ComboChance = 0.2f },
-            new MapInfo { Scene = "Game_KitchenNight", NameKey = "map_night", MatchSeconds = 150f, CatInterval = 2.3f, CatWarning = 0.72f, ComboChance = 0.35f },
+            new MapInfo { Scene = "Game_Kitchen",      NameKey = "map_day",   MatchSeconds = 150f, CatInterval = 3.6f, CatWarning = 1.1f, ComboChance = 0.1f },
+            new MapInfo { Scene = "Game_KitchenNight", NameKey = "map_night", MatchSeconds = 150f, CatInterval = 3.0f, CatWarning = 0.95f, ComboChance = 0.2f },
         };
 
         public const float MoveSpeed = 2.2f;
@@ -38,18 +38,27 @@ namespace MouseGame.Net
         public const float DashCooldown = 3.0f;
 
         public const float TrapCooldown = 4.0f;
+        public const float TrapStunSeconds = 1.5f;
+        public const int TrapDrop = 1;
+
+        public const float ShoveRadius = 0.6f;
+        public const int ShoveDrop = 2;
+        public const float ShoveKnockback = 4.5f;
+        public const float ShoveStagger = 0.45f;
+        public const float ShoveImmuneSeconds = 1.5f;
+        public const float AutoPickupInterval = 0.12f;
         public const float TrapRadius = 0.45f;
         public const float TrapSlowFactor = 0.4f;
         public const float TrapSlowSeconds = 3.0f;
         public const float TrapArmDelay = 0.8f;
 
-        public const float CatStunSeconds = 3.0f;
-        public const float CatAimChance = 0.75f;
+        public const float CatStunSeconds = 2.5f;
+        public const float CatAimChance = 0.6f;
         public const float CatPawRadius = 1.0f;
         public const float CatSafeHoleRadius = 1.8f;
-        public const float CatEndIntervalFactor = 0.65f;
-        public const float CatEndWarningFactor = 0.8f;
-        public const float CatMinWarning = 0.5f;
+        public const float CatEndIntervalFactor = 0.8f;
+        public const float CatEndWarningFactor = 0.9f;
+        public const float CatMinWarning = 0.75f;
         public const float CatGraceSeconds = 1.5f;
         public const float CountdownSeconds = 3f;
 

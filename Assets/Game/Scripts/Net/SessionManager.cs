@@ -20,6 +20,7 @@ namespace MouseGame.Net
         public int CatHits;
         public int Lost;
         public int TrapsHit;
+        public int Shoves;
 
         public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
         {
@@ -32,11 +33,12 @@ namespace MouseGame.Net
             s.SerializeValue(ref CatHits);
             s.SerializeValue(ref Lost);
             s.SerializeValue(ref TrapsHit);
+            s.SerializeValue(ref Shoves);
         }
 
         public bool Equals(PlayerInfo o) =>
             ClientId == o.ClientId && Name.Equals(o.Name) && Slot == o.Slot && Ready == o.Ready &&
-            Score == o.Score && Delivered == o.Delivered && CatHits == o.CatHits && Lost == o.Lost && TrapsHit == o.TrapsHit;
+            Score == o.Score && Delivered == o.Delivered && CatHits == o.CatHits && Lost == o.Lost && TrapsHit == o.TrapsHit && Shoves == o.Shoves;
     }
 
     public class SessionManager : NetworkBehaviour
@@ -248,7 +250,7 @@ namespace MouseGame.Net
             for (int i = 0; i < Players.Count; i++)
             {
                 var p = Players[i];
-                p.Score = p.Delivered = p.CatHits = p.Lost = p.TrapsHit = 0;
+                p.Score = p.Delivered = p.CatHits = p.Lost = p.TrapsHit = p.Shoves = 0;
                 Players[i] = p;
             }
         }

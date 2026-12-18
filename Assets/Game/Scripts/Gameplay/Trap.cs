@@ -15,11 +15,23 @@ namespace MouseGame
         [SerializeField] Material[] slotMaterials;
 
         bool fired;
+        Renderer[] renderers;
 
         public override void OnNetworkSpawn()
         {
+            renderers = GetComponentsInChildren<Renderer>(true);
             OwnerSlot.OnValueChanged += (_, s) => Colour(s);
+            OwnerPlayer.OnValueChanged += (_, __) => UpdateVisibility();
+            ArmedAt.OnValueChanged += (_, __) => UpdateVisibility();
             Colour(OwnerSlot.Value);
+            UpdateVisibility();
+        }
+
+        void UpdateVisibility()
+        {
+            bool mine = NetworkManager != null && NetworkManager.LocalClientId == OwnerPlayer.Value && ArmedAt.Value < double.MaxValue;
+            if (renderers == null) return;
+            foreach (var r in renderers) if (r != null) r.enabled = mine;
         }
 
         void Colour(int slot)
