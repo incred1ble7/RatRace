@@ -47,6 +47,7 @@ namespace MouseGame.Net
         public readonly NetworkVariable<int> MapIndex = new NetworkVariable<int>(0);
         public readonly NetworkVariable<SessionPhase> PhaseVar = new NetworkVariable<SessionPhase>(SessionPhase.Lobby);
         public readonly NetworkVariable<FixedString64Bytes> LobbyName = new NetworkVariable<FixedString64Bytes>();
+        public readonly NetworkVariable<FixedString32Bytes> RoomCode = new NetworkVariable<FixedString32Bytes>();
 
         public SessionPhase Phase => PhaseVar.Value;
         public int PlayerCount => Players.Count;
@@ -91,7 +92,12 @@ namespace MouseGame.Net
             if (Instance == this) Instance = null;
         }
 
-        public void InitHost(string lobbyName) => LobbyName.Value = new FixedString64Bytes(lobbyName.Length > 30 ? lobbyName.Substring(0, 30) : lobbyName);
+        public void InitHost(string lobbyName, string roomCode)
+        {
+            LobbyName.Value = new FixedString64Bytes(lobbyName.Length > 30 ? lobbyName.Substring(0, 30) : lobbyName);
+            RoomCode.Value = new FixedString32Bytes(roomCode ?? "");
+            UpdateDiscovery();
+        }
 
         public bool TryGet(ulong clientId, out PlayerInfo info)
         {
@@ -164,7 +170,12 @@ namespace MouseGame.Net
             return 1;
         }
 
-        void UpdateDiscovery() => LanDiscovery.Instance?.UpdateHostInfo(LobbyName.Value.ToString(), Players.Count, Phase == SessionPhase.Lobby && Players.Count < GameConfig.MaxPlayers);
+        void UpdateDiscovery()
+        {
+            if (!IsServer) return;
+            bool joinable = Phase == SessionPhase.Lobby && Players.Count < GameConfig.MaxPlayers;
+            OnlineLobby.Instance?.UpdateHostInfo(LobbyName.Value.ToString(), Players.Count, joinable, CurrentMap.NameKey);
+        }
 
         public void SetReady(bool ready) => SetReadyRpc(ready);
 
@@ -183,6 +194,7 @@ namespace MouseGame.Net
             if (!IsServer || Phase != SessionPhase.Lobby) return;
             int n = GameConfig.Maps.Length;
             MapIndex.Value = ((MapIndex.Value + delta) % n + n) % n;
+            UpdateDiscovery();
         }
 
         public bool StartMatch()

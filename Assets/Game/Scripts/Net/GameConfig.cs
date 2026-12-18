@@ -15,8 +15,6 @@ namespace MouseGame.Net
     public static class GameConfig
     {
         public const int MaxPlayers = 4;
-        public const ushort GamePort = 7777;
-        public const int DiscoveryPort = 47777;
 
         public const string BootScene = "Boot";
         public const string MenuScene = "MainMenu";

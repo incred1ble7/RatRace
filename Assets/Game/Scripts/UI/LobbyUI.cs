@@ -41,6 +41,7 @@ namespace MouseGame.UI
             UIKit.Img(root, "Bg", new Color(0.16f, 0.12f, 0.10f, 1f), false).rectTransform.Anchor(0, 0, 1, 1);
 
             header = UIKit.Label(root, "", 60, TextAnchor.MiddleLeft, UIKit.Accent, FontStyle.Bold);
+            header.supportRichText = true;
             header.rectTransform.Anchor(0, 1, 1, 1, new Vector2(50, -130), new Vector2(-400, -20));
             var leave = UIKit.Btn(root, L10n.T("leave"), () => ConnectionManager.Instance.Leave(), UIKit.Bad, 32);
             ((RectTransform)leave.transform).Place(new Vector2(1, 1), new Vector2(-40, -35), new Vector2(240, 80));
@@ -85,7 +86,7 @@ namespace MouseGame.UI
             if (s == null || !s.IsSpawned) return;
             ulong me = NetworkManager.Singleton.LocalClientId;
 
-            header.text = L10n.T("lobby") + ":  " + s.LobbyName.Value;
+            header.text = L10n.T("lobby") + ":  " + s.LobbyName.Value + (s.RoomCode.Value.Length > 0 ? "   <size=40><color=#e8dcc8>" + L10n.F("room_code", s.RoomCode.Value) + "</color></size>" : "");
             mapLabel.text = L10n.T(s.CurrentMap.NameKey);
             mapPrev.gameObject.SetActive(IsHost);
             mapNext.gameObject.SetActive(IsHost);

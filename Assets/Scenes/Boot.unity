@@ -130,8 +130,8 @@ GameObject:
   - component: {fileID: 621557240}
   - component: {fileID: 621557239}
   - component: {fileID: 621557238}
-  - component: {fileID: 621557237}
   - component: {fileID: 621557236}
+  - component: {fileID: 621557241}
   m_Layer: 0
   m_Name: NetworkManager
   m_TagString: Untagged
@@ -156,18 +156,6 @@ MonoBehaviour:
   playerPrefab: {fileID: 4983640118459804549, guid: 616e6f5e8b090ba439b01b3e70361d35, type: 3}
   foodPrefab: {fileID: 7627433487815423467, guid: ade0862f3b1582c498537aa4223b3462, type: 3}
   trapPrefab: {fileID: 3876022257766956813, guid: 3562dfb37d790d142a650ed8dbe9c184, type: 3}
---- !u!114 &621557237
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 621557235}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d6f3e5062a1285648abde8208c80b99d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MouseGame.Net.LanDiscovery
 --- !u!114 &621557238
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -255,6 +243,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &621557241
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 621557235}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4010355e19589f47864e4da435df0f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MouseGame.Net.OnlineLobby
 --- !u!1 &1959190077
 GameObject:
   m_ObjectHideFlags: 0
