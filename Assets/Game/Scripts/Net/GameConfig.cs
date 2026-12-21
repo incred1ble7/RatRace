@@ -10,6 +10,7 @@ namespace MouseGame.Net
         public float CatInterval;
         public float CatWarning;
         public float ComboChance;
+        public bool Water;
     }
 
     public static class GameConfig
@@ -24,6 +25,7 @@ namespace MouseGame.Net
         {
             new MapInfo { Scene = "Game_Kitchen",      NameKey = "map_day",   MatchSeconds = 150f, CatInterval = 3.6f, CatWarning = 1.1f, ComboChance = 0.1f },
             new MapInfo { Scene = "Game_KitchenNight", NameKey = "map_night", MatchSeconds = 150f, CatInterval = 3.0f, CatWarning = 0.95f, ComboChance = 0.2f },
+            new MapInfo { Scene = "Game_Parkour",      NameKey = "map_parkour", MatchSeconds = 180f, CatInterval = 4.4f, CatWarning = 1.2f, ComboChance = 0.05f, Water = true },
         };
 
         public const float MoveSpeed = 2.2f;
@@ -32,6 +34,12 @@ namespace MouseGame.Net
         public const int MaxCarry = 8;
         public const float PickupRadius = 0.6f;
         public const float DeliverRadius = 0.75f;
+
+        public const float Gravity = 20f;
+        public const float JumpVelocity = 5.5f;
+        public const float JumpCoyote = 0.12f;
+        public const float JumpBuffer = 0.15f;
+        public const float AirMinSpeedFactor = 0.75f;
 
         public const float DashSpeedMultiplier = 2.6f;
         public const float DashDuration = 0.22f;

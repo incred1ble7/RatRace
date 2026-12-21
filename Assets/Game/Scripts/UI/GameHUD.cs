@@ -26,6 +26,7 @@ namespace MouseGame
         [SerializeField] VirtualJoystick joystick;
         [SerializeField] Button dashButton;
         [SerializeField] Button trapButton;
+        [SerializeField] Button jumpButton;
         [SerializeField] Image dashFill;
         [SerializeField] Image trapFill;
 
@@ -99,6 +100,7 @@ namespace MouseGame
             resultsLeaveButton.onClick.AddListener(() => ConnectionManager.Instance.Leave());
             AddPress(dashButton, GameInput.PressDash);
             AddPress(trapButton, GameInput.PressTrap);
+            if (jumpButton != null) AddPress(jumpButton, GameInput.PressJump);
 
             bool touch = GameInput.IsTouchDevice;
             joystickZone.SetActive(touch);
@@ -397,8 +399,9 @@ namespace MouseGame
             joystick.Setup(jbg.rectTransform, handle.rectTransform, 125f);
             joystickZone = zone.gameObject;
 
-            dashButton = RoundButton(root, "DashButton", L10n.T("dash"), new Vector2(-60, 60), 260, new Color(0.40f, 0.65f, 0.95f), out dashFill);
-            trapButton = RoundButton(root, "TrapButton", L10n.T("trap"), new Vector2(-350, 50), 190, new Color(0.80f, 0.45f, 0.35f), out trapFill);
+            jumpButton = RoundButton(root, "JumpButton", L10n.T("jump"), new Vector2(-60, 60), 260, new Color(0.45f, 0.80f, 0.45f), out _);
+            dashButton = RoundButton(root, "DashButton", L10n.T("dash"), new Vector2(-350, 40), 210, new Color(0.40f, 0.65f, 0.95f), out dashFill);
+            trapButton = RoundButton(root, "TrapButton", L10n.T("trap"), new Vector2(-100, 335), 170, new Color(0.80f, 0.45f, 0.35f), out trapFill);
 
             hint = UIKit.Label(root, L10n.T("hint_pc"), 26, TextAnchor.LowerCenter, UIKit.DimText);
             hint.name = "KeyboardHint";

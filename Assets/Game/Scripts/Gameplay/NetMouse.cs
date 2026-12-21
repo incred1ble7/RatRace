@@ -28,6 +28,7 @@ namespace MouseGame
         float verticalVelocity;
         float dashUntil, dashReadyAt, trapReadyAt;
         float nextAutoTake, staggerUntil;
+        float lastGroundedAt = -10f, jumpQueuedAt = -10f;
         bool shovedThisDash;
         Vector3 knock;
         double shoveImmuneUntil;
@@ -119,7 +120,12 @@ namespace MouseGame
             }
             Vector3 wish = fwd * input.y + right * input.x;
 
+            bool grounded = cc.isGrounded;
+            if (grounded) lastGroundedAt = Time.time;
+            if (GameInput.Jump && canAct) jumpQueuedAt = Time.time;
+
             float speed = GameConfig.MoveSpeed * SpeedFactor();
+            if (!grounded) speed = Mathf.Max(speed, GameConfig.MoveSpeed * GameConfig.AirMinSpeedFactor);
             if (Time.time < dashUntil) speed *= GameConfig.DashSpeedMultiplier;
             velocity = Vector3.MoveTowards(velocity, wish * speed, 12f * Time.deltaTime);
             if (Time.time < dashUntil && wish.sqrMagnitude < 0.01f)
@@ -130,11 +136,25 @@ namespace MouseGame
 
             if (frozen) knock = Vector3.zero;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            verticalVelocity = cc.isGrounded ? -1f : verticalVelocity - 20f * dt;
-            cc.Move((velocity + knock + Vector3.up * verticalVelocity) * dt);
+            if (grounded && verticalVelocity < 0f) verticalVelocity = -1f;
+            else verticalVelocity -= GameConfig.Gravity * dt;
+            if (canAct && Time.time - jumpQueuedAt <= GameConfig.JumpBuffer && Time.time - lastGroundedAt <= GameConfig.JumpCoyote && verticalVelocity <= 0.5f)
+            {
+                verticalVelocity = GameConfig.JumpVelocity;
+                jumpQueuedAt = -10f;
+                lastGroundedAt = -10f;
+            }
+            var flags = cc.Move((velocity + knock + Vector3.up * verticalVelocity) * dt);
+            if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f) verticalVelocity = 0f;
             knock *= Mathf.Exp(-7f * dt);
             if (knock.sqrMagnitude < 0.01f) knock = Vector3.zero;
             if (transform.position.y < -5f) Respawn();
+            var map = KitchenMap.Instance;
+            if (map != null && map.InWater(transform.position))
+            {
+                Respawn();
+                FellInWaterRpc();
+            }
 
             NearbyFood = CarriedCount.Value < GameConfig.MaxCarry ? FoodItem.FindNearest(transform.position, GameConfig.PickupRadius) : null;
 
@@ -214,6 +234,14 @@ namespace MouseGame
             cc.enabled = true;
             velocity = Vector3.zero;
             verticalVelocity = 0f;
+            knock = Vector3.zero;
+            dashUntil = 0f;
+        }
+
+        [Rpc(SendTo.Server)]
+        void FellInWaterRpc()
+        {
+            MatchManager.Instance?.OnFellInWater(this);
         }
 
         [Rpc(SendTo.Owner)]
@@ -257,7 +285,7 @@ namespace MouseGame
         }
 
         [Rpc(SendTo.Owner)]
-        public void NotifyRpc(string key, int arg) => GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered" || key == "shove_hit" || key == "trap_hit");
+        public void NotifyRpc(string key, int arg) => GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered" || key == "shove_hit" || key == "trap_hit" || key == "splash_hit");
 
         void UpdateVisuals()
         {

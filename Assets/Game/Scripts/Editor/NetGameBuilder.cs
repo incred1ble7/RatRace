@@ -38,6 +38,7 @@ namespace MouseGame.EditorTools
             BuildMenuScene(GameConfig.LobbyScene, typeof(UI.LobbyUI));
             BuildLevel(GameConfig.Maps[0].Scene, night: false);
             BuildLevel(GameConfig.Maps[1].Scene, night: true);
+            BuildParkourLevel(GameConfig.Maps[2].Scene);
 
             var scenes = new List<EditorBuildSettingsScene>
             {
@@ -52,6 +53,223 @@ namespace MouseGame.EditorTools
             EditorSceneManager.OpenScene(SceneDir + GameConfig.BootScene + ".unity");
             UIBaker.BakeAll(false);
             Debug.Log("[Net] Everything built. Press Play in the Boot scene.");
+        }
+
+        [MenuItem("Tools/Net/Build Parkour Map")]
+        public static void BuildParkourOnly()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            Ensure(MatDir); Ensure(SceneDir);
+            BuildParkourLevel(GameConfig.Maps[2].Scene);
+            var scenes = new List<EditorBuildSettingsScene>
+            {
+                new EditorBuildSettingsScene(SceneDir + GameConfig.BootScene + ".unity", true),
+                new EditorBuildSettingsScene(SceneDir + GameConfig.MenuScene + ".unity", true),
+                new EditorBuildSettingsScene(SceneDir + GameConfig.LobbyScene + ".unity", true),
+            };
+            foreach (var m in GameConfig.Maps) scenes.Add(new EditorBuildSettingsScene(SceneDir + m.Scene + ".unity", true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
+            UIBaker.BakeAll(false);
+        }
+
+        const float Water = 0.12f;
+
+        static void BuildParkourLevel(string name)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Bootstrap").AddComponent<Bootstrap>();
+
+            var kitchen = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Map/Prefabs/Kitchen.prefab"));
+            PrefabUtility.UnpackPrefabInstance(kitchen, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            kitchen.name = "FloodedKitchen";
+            var map = kitchen.GetComponent<KitchenMap>();
+
+            foreach (var off in new[] { "Ramp_L", "Ramp_R", "CatBowl", "Crate", "FridgeDoor" })
+            {
+                var t = Find(kitchen.transform, off);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+            var markers = Find(kitchen.transform, "Markers");
+            foreach (var fp in markers.GetComponentsInChildren<FoodSpawnPoint>(true))
+                if (fp.tier < 3) Object.DestroyImmediate(fp.gameObject);
+            foreach (var sp in markers.GetComponentsInChildren<SpawnPoint>(true))
+            {
+                var p = sp.transform.position;
+                sp.transform.position = new Vector3(Mathf.Sign(p.x) * 10.0f, 0.32f, p.z);
+            }
+
+            var crate = Find(kitchen.transform, "Crate").gameObject;
+            var bowl = Find(kitchen.transform, "CatBowl").gameObject;
+            var wood = Mat("M_TrapWood", new Color(0.78f, 0.58f, 0.36f));
+            var dark = Mat("M_DockWood", new Color(0.55f, 0.38f, 0.22f));
+            var water = Mat("M_Water", new Color(0.16f, 0.48f, 0.78f, 0.8f), unlit: true, transparent: true);
+
+            var course = new GameObject("Course").transform;
+            course.SetParent(kitchen.transform, false);
+            var food = new GameObject("ParkourFood").transform;
+            food.SetParent(markers, true);
+
+            int foodN = 0;
+            System.Action<float, float, float, int> Food = (x, y, z, tier) =>
+            {
+                var go = new GameObject("FOOD_" + tier + "_P" + (++foodN));
+                go.transform.SetParent(food, false);
+                go.transform.position = new Vector3(x, y, z);
+                go.AddComponent<FoodSpawnPoint>().tier = tier;
+            };
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float s = side;
+                string tag = side < 0 ? "L" : "R";
+                Plank(course, "Dock1_" + tag, s * 10.2f, -5.0f, 1.6f, 1.8f, 0.3f, 0.2f, dark);
+                Plank(course, "Dock2_" + tag, s * 10.2f, 2.5f, 1.6f, 1.8f, 0.3f, 0.2f, dark);
+                Plank(course, "StairsDock_" + tag, s * 10.25f, 0f, 1.4f, 1.4f, 0.3f, 0.2f, dark);
+                Fit(bowl, course, "Bowl_Link_" + tag, s * 10.15f, -3.2f, 1.0f, 1.0f, 0f, 0.3f);
+                Plank(course, "Raft_Link_" + tag, s * 10.35f, -1.75f, 0.8f, 0.8f, 0.3f, 0.12f, wood);
+                Plank(course, "Raft_Link2_" + tag, s * 10.15f, 1.15f, 0.7f, 0.6f, 0.3f, 0.12f, wood);
+                Food(s * 10.15f, 0.3f, -3.2f, 1);
+                Food(s * 7.8f, 0.8f, 0f, 1);
+
+                Plank(course, "Raft_Front_" + tag, s * 8.75f, -5.6f, 0.7f, 0.7f, 0.3f, 0.12f, wood);
+                Fit(bowl, course, "Bowl_Front_" + tag, s * 7.2f, -6.2f, 1.6f, 1.6f, 0f, 0.45f);
+                Food(s * 7.2f, 0.45f, -6.2f, 1);
+                Stack(crate, course, "Crate_A_" + tag, s * 5.85f, -6.0f, 0.9f, 0.9f);
+                Food(s * 5.85f, 0.9f, -6.0f, 1);
+                Stack(crate, course, "Crate_B_" + tag, s * 4.85f, -5.3f, 0.9f, 1.35f);
+                Stack(crate, course, "Crate_C_" + tag, s * 3.85f, -4.2f, 0.8f, 1.8f);
+                Seat(course, "Seat_" + tag, s * 2.2f);
+                Food(s * 2.2f, 2.2f, -4.0f, 2);
+
+                Stack(crate, course, "Crate_Books_" + tag, s * 4.6f, 0f, 0.8f, 3.05f, 2.55f);
+
+                Stack(crate, course, "Tower_1_" + tag, s * 4.55f, 3.15f, 0.9f, 3.85f);
+                Stack(crate, course, "Tower_2_" + tag, s * 5.4f, 4.1f, 0.9f, 4.2f);
+                Stack(crate, course, "Tower_3_" + tag, s * 6.2f, 5.05f, 0.9f, 4.5f);
+                Food(s * 7.6f, 4.5f, 7.0f, 3);
+                Food(s * 9.8f, 4.5f, 6.6f, 3);
+
+                Fit(bowl, course, "Bowl_Island_" + tag, s * 8.3f, 4.3f, 1.2f, 1.2f, 0f, 0.35f);
+                Food(s * 8.3f, 0.35f, 4.3f, 2);
+            }
+            Plank(course, "Beam", 0f, -4.1f, 2.4f, 0.4f, 2.2f, 0.1f, wood);
+            Food(0f, 2.2f, -4.1f, 3);
+
+            var plane = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            plane.name = "Water";
+            Object.DestroyImmediate(plane.GetComponent<Collider>());
+            plane.transform.SetParent(kitchen.transform, false);
+            plane.transform.position = new Vector3(0f, Water, 0f);
+            plane.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            plane.transform.localScale = new Vector3(22.5f, 18.5f, 1f);
+            var pr = plane.GetComponent<Renderer>();
+            pr.sharedMaterial = water;
+            pr.shadowCastingMode = ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+
+            map.SetWater(Water);
+            map.Collect();
+            EditorUtility.SetDirty(map);
+
+            var lightGo = new GameObject("Sun");
+            var sun = lightGo.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.7f;
+            sun.intensity = 1.0f;
+            sun.color = new Color(0.95f, 0.97f, 1f);
+            lightGo.transform.rotation = Quaternion.Euler(55f, 320f, 0f);
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.50f, 0.55f, 0.60f);
+            RenderSettings.fog = false;
+            new GameObject("ToonLighting").AddComponent<ToonSceneLighting>().shadeColor = new Color(0.58f, 0.64f, 0.72f);
+
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.75f, 0.9f);
+            cam.fieldOfView = 50f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 60f;
+            camGo.AddComponent<AudioListener>();
+            camGo.AddComponent<CameraFollow>();
+            camGo.transform.position = new Vector3(0, 12, -16);
+            camGo.transform.LookAt(new Vector3(0, 1, 0));
+
+            new GameObject("HUD").AddComponent<GameHUD>();
+            EditorSceneManager.SaveScene(scene, SceneDir + name + ".unity");
+        }
+
+        static Transform Find(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+
+        static GameObject Fit(GameObject src, Transform parent, string name, float x, float z, float sx, float sz, float bottom, float top)
+        {
+            var wrap = new GameObject(name).transform;
+            wrap.SetParent(parent, false);
+            var c = Object.Instantiate(src, wrap, true);
+            c.name = src.name;
+            c.SetActive(true);
+            var b = c.GetComponent<Renderer>().bounds;
+            c.transform.position -= new Vector3(b.center.x, b.min.y, b.center.z);
+            wrap.position = new Vector3(x, bottom, z);
+            wrap.localScale = new Vector3(sx / b.size.x, (top - bottom) / b.size.y, sz / b.size.z);
+            foreach (var r in c.GetComponentsInChildren<Renderer>()) r.lightProbeUsage = LightProbeUsage.Off;
+            return wrap.gameObject;
+        }
+
+        static void Stack(GameObject crate, Transform parent, string name, float x, float z, float size, float top, float bottom = 0f)
+        {
+            var group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            int n = Mathf.Max(1, Mathf.RoundToInt((top - bottom) / 0.85f));
+            float h = (top - bottom) / n;
+            for (int i = 0; i < n; i++)
+            {
+                float jitter = (i % 2 == 0 ? 1f : -1f) * 0.03f;
+                var c = Fit(crate, group, "Crate" + (i + 1), x + jitter, z - jitter, size, size, bottom + i * h, bottom + (i + 1) * h);
+                c.transform.rotation = Quaternion.Euler(0f, i % 2 == 0 ? 0f : 90f, 0f);
+            }
+        }
+
+        static void Plank(Transform parent, string name, float x, float z, float sx, float sz, float top, float thick, Material m)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.name = name;
+            g.transform.SetParent(parent, false);
+            g.transform.position = new Vector3(x, top - thick * 0.5f, z);
+            g.transform.localScale = new Vector3(sx, thick, sz);
+            var r = g.GetComponent<Renderer>();
+            r.sharedMaterial = m;
+            r.lightProbeUsage = LightProbeUsage.Off;
+            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            if (top < 0.5f)
+            {
+                var under = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                under.name = "Float";
+                Object.DestroyImmediate(under.GetComponent<Collider>());
+                under.transform.SetParent(g.transform, false);
+                under.transform.localPosition = new Vector3(0f, -0.5f - (top - thick - 0.02f) / thick * 0.5f, 0f);
+                under.transform.localScale = new Vector3(0.9f, (top - thick - 0.02f) / thick, 0.9f);
+                var ur = under.GetComponent<Renderer>();
+                ur.sharedMaterial = m;
+                ur.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+
+        static void Seat(Transform parent, string name, float x)
+        {
+            var g = new GameObject(name);
+            g.transform.SetParent(parent, false);
+            g.transform.position = new Vector3(x, 2.1f, -4.1f);
+            var bc = g.AddComponent<BoxCollider>();
+            bc.size = new Vector3(2.2f, 0.2f, 2.0f);
         }
 
         static GameObject BuildSession()

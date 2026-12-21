@@ -192,6 +192,11 @@ namespace MouseGame
         public void PlaceTrap(NetMouse owner, Vector3 pos)
         {
             if (!IsPlaying) return;
+            if (Map.HasWater)
+            {
+                if (!Surface(pos + Vector3.up * 0.3f, out float sy) || sy < Map.WaterLevel + 0.05f || sy > pos.y + 0.3f) return;
+                pos.y = sy;
+            }
             if (trapByPlayer.TryGetValue(owner.OwnerClientId, out var old) && old != null && old.IsSpawned)
                 old.NetworkObject.Despawn(true);
             var go = Instantiate(ConnectionManager.Instance.trapPrefab, pos, Quaternion.Euler(0f, owner.transform.eulerAngles.y, 0f));
@@ -415,9 +420,23 @@ namespace MouseGame
                 float a = (i / (float)lose) * Mathf.PI * 2f + Random.value;
                 Vector3 p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(0.6f, 1.0f);
                 p.y = groundY;
+                if (Map.HasWater)
+                {
+                    Vector3 q = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(0.15f, 0.4f);
+                    if (!Surface(new Vector3(q.x, groundY + 0.5f, q.z), out float sy) || sy < Map.WaterLevel + 0.05f || sy > groundY + 0.5f) continue;
+                    p = new Vector3(q.x, sy, q.z);
+                }
                 SpawnFood(p, v >= 4 ? 3 : v >= 2 ? 2 : 1, Mathf.Max(1, v));
             }
             return lose;
+        }
+
+        public void OnFellInWater(NetMouse m)
+        {
+            if (!IsPlaying) return;
+            var (count, _) = m.ServerTakeAllFood();
+            SessionManager.Instance.Modify(m.OwnerClientId, p => { p.Lost += count; return p; });
+            m.NotifyRpc("splash", count);
         }
 
         public void ServerShove(NetMouse attacker, NetMouse victim, Vector3 dir)
