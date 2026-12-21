@@ -11,12 +11,13 @@ namespace MouseGame
         public static bool Blocked;
         public static Vector2? BotMove;
 
-        static bool take, dash, trap;
-        static int frameTake = -1, frameDash = -1, frameTrap = -1;
+        static bool take, dash, trap, jump;
+        static int frameTake = -1, frameDash = -1, frameTrap = -1, frameJump = -1;
 
         public static void PressTake() { take = true; frameTake = Time.frameCount; }
         public static void PressDash() { dash = true; frameDash = Time.frameCount; }
         public static void PressTrap() { trap = true; frameTrap = Time.frameCount; }
+        public static void PressJump() { jump = true; frameJump = Time.frameCount; }
 
         public static Vector2 Move
         {
@@ -46,6 +47,7 @@ namespace MouseGame
         public static bool Take => Consume(ref take, frameTake) || Key(0);
         public static bool Dash => Consume(ref dash, frameDash) || Key(1);
         public static bool Trap => Consume(ref trap, frameTrap) || Key(2);
+        public static bool Jump => Consume(ref jump, frameJump) || Key(3);
 
         static bool Consume(ref bool flag, int frame)
         {
@@ -62,7 +64,8 @@ namespace MouseGame
             var pad = Gamepad.current;
             switch (which)
             {
-                case 0: return (kb != null && (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
+                case 0: return kb != null && kb.eKey.wasPressedThisFrame;
+                case 3: return (kb != null && kb.spaceKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
                 case 1: return (kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame)) || (pad != null && pad.buttonEast.wasPressedThisFrame);
                 default: return (kb != null && kb.qKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame);
             }
