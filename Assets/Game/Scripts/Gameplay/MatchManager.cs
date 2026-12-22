@@ -39,6 +39,9 @@ namespace MouseGame
         readonly Dictionary<NetMouse, Vector3> velocity = new Dictionary<NetMouse, Vector3>();
         static readonly RaycastHit[] hitBuf = new RaycastHit[16];
         readonly double[] pawChecked = { -1, -1 };
+        readonly double[] pawSoundAt = { -1, -1 };
+        int lastCountdownTick = -1;
+        bool heardCountdown, playedGo;
         Transform[] paws;
         Renderer[] discs;
 
@@ -96,6 +99,7 @@ namespace MouseGame
         {
             UpdateCatVisuals();
             LocalCatCheck();
+            UpdateMatchAudio();
             if (!IsServer || !IsSpawned) return;
 
             switch (State.Value)
@@ -206,10 +210,12 @@ namespace MouseGame
             t.OwnerSlot.Value = owner.Slot.Value;
             t.ArmedAt.Value = Now + GameConfig.TrapArmDelay;
             trapByPlayer[owner.OwnerClientId] = t;
+            WorldSoundRpc(SpatialCue.TrapPlace, pos);
         }
 
         public void OnTrapTriggered(Trap trap, NetMouse victim)
         {
+            WorldSoundRpc(SpatialCue.TrapTrigger, trap.transform.position);
             Vector3 pos = victim.transform.position;
             victim.StunUntil.Value = Now + GameConfig.TrapStunSeconds;
             int lost = DropFood(victim, GameConfig.TrapDrop, pos, pos.y);
@@ -404,6 +410,7 @@ namespace MouseGame
             lose = DropFood(m, lose, at, groundY);
             SessionManager.Instance.Modify(m.OwnerClientId, p => { p.CatHits += 1; p.Lost += lose; return p; });
             m.NotifyRpc("cat_hit", lose);
+            WorldSoundRpc(SpatialCue.MouseHit, at);
         }
 
         int DropFood(NetMouse m, int lose, Vector3 at, float groundY)
@@ -448,8 +455,49 @@ namespace MouseGame
             SessionManager.Instance.Modify(attacker.OwnerClientId, p => { p.Shoves += 1; return p; });
             SessionManager.Instance.Modify(victim.OwnerClientId, p => { p.Lost += lost; return p; });
             victim.NotifyRpc("shoved", lost);
+            WorldSoundRpc(SpatialCue.MouseHit, pos);
             attacker.NotifyRpc("shove_hit", lost);
         }
+
+        // Use the same server clock as the visible countdown and each paw animation.
+        void UpdateMatchAudio()
+        {
+            if (!IsClient || !IsSpawned) return;
+            if (State.Value == MatchState.Countdown)
+            {
+                if (StartTime.Value <= 0) return;
+                int seconds = Mathf.CeilToInt(TimeLeft);
+                if (seconds > 0 && seconds <= Mathf.CeilToInt(GameConfig.CountdownSeconds)
+                    && (lastCountdownTick < 0 || seconds < lastCountdownTick))
+                {
+                    heardCountdown = true;
+                    lastCountdownTick = seconds;
+                    GameAudio.Play(GameAudio.Countdown);
+                }
+                return;
+            }
+
+            if (State.Value != MatchState.Playing) return;
+            if (!playedGo)
+            {
+                playedGo = true;
+                if (heardCountdown || Now - StartTime.Value < 0.5)
+                    GameAudio.Play(GameAudio.CountdownGo);
+            }
+
+            for (int i = 0; i < 2; i++)
+            {
+                double at = PawAt(i);
+                if (at < 0 || pawSoundAt[i] == at || Now < at) continue;
+                pawSoundAt[i] = at;
+                // Don't replay an old attack when joining or loading a scene late.
+                if (Now - at <= 0.6)
+                    GameAudio.PlaySpatial(SpatialCue.CatAttack, PawTarget(i));
+            }
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        void WorldSoundRpc(SpatialCue cue, Vector3 position) => GameAudio.PlaySpatial(cue, position);
 
         void UpdateCatVisuals()
         {

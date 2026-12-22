@@ -83,22 +83,36 @@ namespace MouseGame.UI
 
         void Wire()
         {
+            multiplayerButton.onClick.AddListener(GameAudio.UiClick);
             multiplayerButton.onClick.AddListener(() => Open(Page.Multiplayer));
+            howToButton.onClick.AddListener(GameAudio.UiClick);
             howToButton.onClick.AddListener(() => Open(Page.HowTo));
+            quitButton.onClick.AddListener(GameAudio.UiClick);
             quitButton.onClick.AddListener(Application.Quit);
-            foreach (var b in backButtons) b.onClick.AddListener(() => Open(Page.Home));
+            foreach (var b in backButtons)
+            {
+                b.onClick.AddListener(GameAudio.UiClick);
+                b.onClick.AddListener(() => Open(Page.Home));
+            }
             versionLabel.text = "v" + Application.version;
 
             nameField.text = ConnectionManager.PlayerName;
             nameField.onEndEdit.AddListener(v => ConnectionManager.PlayerName = v);
             codeField.text = "";
             codeField.onValueChanged.AddListener(v => { var up = v.ToUpperInvariant(); if (up != v) codeField.text = up; });
+            connectButton.onClick.AddListener(GameAudio.UiClick);
             connectButton.onClick.AddListener(() => OnJoin(codeField.text));
+            refreshButton.onClick.AddListener(GameAudio.UiClick);
             refreshButton.onClick.AddListener(SearchNow);
+            joinButton.onClick.AddListener(GameAudio.UiClick);
             joinButton.onClick.AddListener(() => selectedJoin?.Invoke());
+            createLobbyButton.onClick.AddListener(GameAudio.UiClick);
             createLobbyButton.onClick.AddListener(OpenCreatePopup);
 
+            popupCancel.onClick.AddListener(GameAudio.UiClick);
+
             popupCancel.onClick.AddListener(CloseCreatePopup);
+            popupCreate.onClick.AddListener(GameAudio.UiClick);
             popupCreate.onClick.AddListener(OnCreate);
 
             serverRowTemplate.SetActive(false);
@@ -196,6 +210,7 @@ namespace MouseGame.UI
             string[] values = { e.Name, e.Map, e.Players + " / " + e.Max, e.Code };
             for (int c = 0; c < cells.Length && c < values.Length; c++) cells[c].text = values[c];
             var entry = e;
+            row.GetComponent<Button>().onClick.AddListener(GameAudio.UiClick);
             row.GetComponent<Button>().onClick.AddListener(() =>
             {
                 if (selectedKey == entry.Key && Time.unscaledTime - lastRowClick < 0.6f) { entry.Join(); return; }

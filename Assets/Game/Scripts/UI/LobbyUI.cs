@@ -39,13 +39,18 @@ namespace MouseGame.UI
         void Wire()
         {
             playerRowTemplate.SetActive(false);
+            leaveButton.onClick.AddListener(GameAudio.UiClick);
             leaveButton.onClick.AddListener(() => ConnectionManager.Instance.Leave());
+            mapPrev.onClick.AddListener(GameAudio.UiClick);
             mapPrev.onClick.AddListener(() => S?.ChangeMap(-1));
+            mapNext.onClick.AddListener(GameAudio.UiClick);
             mapNext.onClick.AddListener(() => S?.ChangeMap(1));
+            readyButton.onClick.AddListener(GameAudio.UiClick);
             readyButton.onClick.AddListener(() =>
             {
                 if (S != null && S.TryGet(NetworkManager.Singleton.LocalClientId, out var me)) S.SetReady(!me.Ready);
             });
+            startButton.onClick.AddListener(GameAudio.UiClick);
             startButton.onClick.AddListener(() => S?.StartMatch());
         }
 
