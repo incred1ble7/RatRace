@@ -48,6 +48,7 @@ namespace MouseGame.UI
             if (wired) return;
             wired = true;
             input.onEndEdit.AddListener(OnEndEdit);
+            sendButton.onClick.AddListener(GameAudio.UiClick);
             sendButton.onClick.AddListener(Send);
         }
 

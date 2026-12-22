@@ -30,6 +30,7 @@ namespace MouseGame
         float nextAutoTake, staggerUntil;
         float lastGroundedAt = -10f, jumpQueuedAt = -10f;
         bool shovedThisDash;
+        float stepDistance, nextFootstepAt, airborneTime;
         Vector3 knock;
         double shoveImmuneUntil;
         Vector3 spawnPos;
@@ -140,11 +141,15 @@ namespace MouseGame
             else verticalVelocity -= GameConfig.Gravity * dt;
             if (canAct && Time.time - jumpQueuedAt <= GameConfig.JumpBuffer && Time.time - lastGroundedAt <= GameConfig.JumpCoyote && verticalVelocity <= 0.5f)
             {
+                MovementSoundRpc(SpatialCue.Jump, transform.position);
                 verticalVelocity = GameConfig.JumpVelocity;
+                stepDistance = 0f;
                 jumpQueuedAt = -10f;
                 lastGroundedAt = -10f;
             }
+            Vector3 beforeMove = transform.position;
             var flags = cc.Move((velocity + knock + Vector3.up * verticalVelocity) * dt);
+            UpdateMovementAudio(beforeMove, grounded, (flags & CollisionFlags.Below) != 0, canAct, dt);
             if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f) verticalVelocity = 0f;
             knock *= Mathf.Exp(-7f * dt);
             if (knock.sqrMagnitude < 0.01f) knock = Vector3.zero;
@@ -169,6 +174,7 @@ namespace MouseGame
                 dashUntil = Time.time + GameConfig.DashDuration;
                 dashReadyAt = Time.time + GameConfig.DashCooldown;
                 shovedThisDash = false;
+                MovementSoundRpc(SpatialCue.Dash, transform.position);
             }
             if (!shovedThisDash && Time.time < dashUntil + 0.08f) TryShove();
             if (GameInput.Trap && Time.time >= trapReadyAt)
@@ -177,6 +183,61 @@ namespace MouseGame
                 PlaceTrapRpc(transform.position - transform.forward * 0.35f);
             }
         }
+
+        // The owner measures real displacement after CharacterController.Move.
+        // Steps are sent only when grounded, at a bounded distance-based cadence.
+        void UpdateMovementAudio(Vector3 beforeMove, bool wasGrounded, bool grounded, bool canAct, float dt)
+        {
+            if (!InputEnabled.Value)
+            {
+                stepDistance = airborneTime = 0f;
+                return;
+            }
+
+            if (!grounded)
+            {
+                airborneTime += dt;
+                stepDistance = 0f;
+                return;
+            }
+
+            if (!wasGrounded && airborneTime >= 0.08f && verticalVelocity <= 0f)
+                MovementSoundRpc(SpatialCue.Landing, transform.position);
+            airborneTime = 0f;
+
+            Vector3 delta = transform.position - beforeMove;
+            delta.y = 0f;
+            float distance = delta.magnitude;
+            if (!canAct || !wasGrounded || dt <= 0f || distance / dt < 0.12f || distance > 0.65f)
+            {
+                stepDistance = 0f;
+                return;
+            }
+
+            stepDistance += distance;
+            const float stride = 0.42f;
+            if (stepDistance >= stride && Time.time >= nextFootstepAt)
+            {
+                stepDistance = Mathf.Min(stepDistance - stride, stride);
+                nextFootstepAt = Time.time + 0.12f;
+                FootstepSoundRpc(transform.position);
+            }
+        }
+
+        // ClientsAndHost includes the owner once, so no extra local playback is needed.
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Owner)]
+        void MovementSoundRpc(SpatialCue cue, Vector3 position)
+        {
+            if (cue == SpatialCue.Jump || cue == SpatialCue.Landing || cue == SpatialCue.Dash)
+                GameAudio.PlaySpatial(cue, position);
+        }
+
+        // An occasional lost footstep is preferable to a backlog of late footsteps.
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
+        void FootstepSoundRpc(Vector3 position) => GameAudio.PlaySpatial(SpatialCue.Footstep, position);
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        void FoodPickupSoundRpc() => GameAudio.Play(GameAudio.FoodPickup);
 
         void TryShove()
         {
@@ -229,6 +290,7 @@ namespace MouseGame
 
         void Respawn()
         {
+            stepDistance = airborneTime = 0f;
             cc.enabled = false;
             transform.SetPositionAndRotation(spawnPos, spawnRot);
             cc.enabled = true;
@@ -261,6 +323,7 @@ namespace MouseGame
             CarriedCount.Value += 1;
             CarriedValue.Value += food.Value.Value;
             MatchManager.Instance?.OnFoodTaken(food);
+            FoodPickupSoundRpc();
         }
 
         [Rpc(SendTo.Server)]
@@ -285,7 +348,11 @@ namespace MouseGame
         }
 
         [Rpc(SendTo.Owner)]
-        public void NotifyRpc(string key, int arg) => GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered" || key == "shove_hit" || key == "trap_hit" || key == "splash_hit");
+        public void NotifyRpc(string key, int arg)
+        {
+            if (key == "delivered") GameAudio.Play(GameAudio.FoodDeposit);
+            GameHUD.Instance?.Toast(UI.L10n.F(key, arg), key == "delivered" || key == "shove_hit" || key == "trap_hit" || key == "splash_hit");
+        }
 
         void UpdateVisuals()
         {

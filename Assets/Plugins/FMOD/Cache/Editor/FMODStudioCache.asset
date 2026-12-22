@@ -15,7 +15,7 @@ MonoBehaviour:
   Path: Assets/FMODBanks/Desktop/sfx.bank
   Name: sfx
   StudioPath: bank:/sfx
-  lastModified: 639335105619787902
+  lastModified: 639335120176327280
   FileSizes:
   - Name: Desktop
     Value: 1039424
@@ -37,7 +37,7 @@ MonoBehaviour:
   Path: Assets/FMODBanks/Desktop/Master.strings.bank
   Name: Master.strings
   StudioPath: bank:/Master.strings
-  lastModified: 639335105616852253
+  lastModified: 639335109795672878
   FileSizes:
   - Name: Desktop
     Value: 1602
@@ -302,10 +302,42 @@ MonoBehaviour:
   StringsBanks:
   - {fileID: -8300079492367939041}
   cacheVersion: 131861
-  cacheTime: 639335105619787902
+  cacheTime: 639335120176327280
   SerializableEventsDict:
   - key: event:/ambience
     index: 0
+  - key: event:/menu music
+    index: 1
+  - key: event:/ingame music
+    index: 2
+  - key: event:/food pickup
+    index: 3
+  - key: event:/food deposit
+    index: 4
+  - key: event:/footsteps
+    index: 5
+  - key: event:/mouse hit
+    index: 6
+  - key: event:/cat attack
+    index: 7
+  - key: event:/jump
+    index: 8
+  - key: event:/dash
+    index: 9
+  - key: event:/trap trigger
+    index: 10
+  - key: event:/trap place
+    index: 11
+  - key: event:/landing
+    index: 12
+  - key: event:/ui click
+    index: 13
+  - key: event:/match end
+    index: 14
+  - key: event:/countdown tick
+    index: 15
+  - key: event:/countdown go
+    index: 16
 --- !u!114 &359413949065570223
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -321,7 +353,7 @@ MonoBehaviour:
   Path: Assets/FMODBanks/Desktop/Master.bank
   Name: Master
   StudioPath: bank:/Master
-  lastModified: 639335105616837222
+  lastModified: 639335109795662831
   FileSizes:
   - Name: Desktop
     Value: 1074
@@ -397,7 +429,7 @@ MonoBehaviour:
   Path: Assets/FMODBanks/Desktop/Music.bank
   Name: Music
   StudioPath: bank:/Music
-  lastModified: 639335077780338761
+  lastModified: 639335109795810625
   FileSizes:
   - Name: Desktop
     Value: 2413760
@@ -419,7 +451,7 @@ MonoBehaviour:
   Path: Assets/FMODBanks/Desktop/ui.bank
   Name: ui
   StudioPath: bank:/ui
-  lastModified: 639335101740136261
+  lastModified: 639335109795880858
   FileSizes:
   - Name: Desktop
     Value: 8256

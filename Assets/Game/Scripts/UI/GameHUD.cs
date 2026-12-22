@@ -90,13 +90,21 @@ namespace MouseGame
 
         void Wire()
         {
+            chatButton.onClick.AddListener(GameAudio.UiClick);
             chatButton.onClick.AddListener(ToggleChat);
+            menuButton.onClick.AddListener(GameAudio.UiClick);
             menuButton.onClick.AddListener(() => menuBox.SetActive(!menuBox.activeSelf));
+            resumeButton.onClick.AddListener(GameAudio.UiClick);
             resumeButton.onClick.AddListener(() => menuBox.SetActive(false));
+            menuLeaveButton.onClick.AddListener(GameAudio.UiClick);
             menuLeaveButton.onClick.AddListener(() => ConnectionManager.Instance.Leave());
+            restartButton.onClick.AddListener(GameAudio.UiClick);
             restartButton.onClick.AddListener(() => S?.RestartMatch());
+            nextLevelButton.onClick.AddListener(GameAudio.UiClick);
             nextLevelButton.onClick.AddListener(() => S?.NextLevel());
+            toLobbyButton.onClick.AddListener(GameAudio.UiClick);
             toLobbyButton.onClick.AddListener(() => S?.BackToLobby());
+            resultsLeaveButton.onClick.AddListener(GameAudio.UiClick);
             resultsLeaveButton.onClick.AddListener(() => ConnectionManager.Instance.Leave());
             AddPress(dashButton, GameInput.PressDash);
             AddPress(trapButton, GameInput.PressTrap);
@@ -123,7 +131,7 @@ namespace MouseGame
             var trig = b.GetComponent<EventTrigger>();
             if (trig == null) trig = b.gameObject.AddComponent<EventTrigger>();
             var e = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            e.callback.AddListener(_ => { if (b.interactable) action(); });
+            e.callback.AddListener(_ => { if (b.interactable) { GameAudio.UiClick(); action(); } });
             trig.triggers.Add(e);
         }
 
@@ -307,6 +315,7 @@ namespace MouseGame
         void ShowResults()
         {
             resultsShown = true;
+            GameAudio.Play(GameAudio.MatchEnd);
             menuBox.SetActive(false);
             var s = S;
             var sorted = s != null ? Sorted(s) : new List<PlayerInfo>();
