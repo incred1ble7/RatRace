@@ -479,7 +479,9 @@ MonoBehaviour:
   MasterBanks:
   - Master
   Banks:
+  - Music
   - sfx
+  - ui
   BanksToLoad: []
   LiveUpdatePort: 9264
   EnableMemoryTracking: 0
